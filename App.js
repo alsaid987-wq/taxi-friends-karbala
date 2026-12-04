@@ -6,28 +6,42 @@ import {
   TouchableOpacity,
   StyleSheet,
   ScrollView,
-  Alert
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
-const FIREBASE_API_KEY = 'AIzaSyCAsR8G0n8qkIMeRRAq5t_oODYEm3DjuKs';
-const FIREBASE_PROJECT_ID = 'taxi-friends-karbala';
 
-const areas = ['مركز كربلاء', 'الهندية', 'الحسينية'];
+import auth from '@react-native-firebase/auth';
 
-// حساب أجرة الرحلة
+function normalizeIraqiPhone(raw) {
+  let phone = raw.replace(/[\s()-]/g, '');
+
+  if (phone.startsWith('00964')) {
+    phone = '+964' + phone.substring(5);
+  } else if (phone.startsWith('0')) {
+    phone = '+964' + phone.substring(1);
+  } else if (phone.startsWith('7')) {
+    phone = '+964' + phone;
+  }
+
+  if (!/^\+9647\d{9}$/.test(phone)) {
+    throw new Error('أدخل رقم هاتف عراقي صحيح، مثال: 07XXXXXXXXX');
+  }
+
+  return phone;
+}
+
 function getFare(from, to) {
   if (!from || !to) return null;
 
-  // داخل مركز كربلاء
-  if (from === 'مركز كربلاء' && to === 'مركز كربلاء') {
+  if (from === to && from === 'مركز كربلاء') {
     return 3000;
   }
 
-  // كربلاء والهندية أو الحسينية بالاتجاهين
+  const outside = ['الهندية', 'الحسينية'];
+
   if (
-    (from === 'مركز كربلاء' && to === 'الهندية') ||
-    (from === 'الهندية' && to === 'مركز كربلاء') ||
-    (from === 'مركز كربلاء' && to === 'الحسينية') ||
-    (from === 'الحسينية' && to === 'مركز كربلاء')
+    (from === 'مركز كربلاء' && outside.includes(to)) ||
+    (to === 'مركز كربلاء' && outside.includes(from))
   ) {
     return 8000;
   }
@@ -37,723 +51,461 @@ function getFare(from, to) {
 
 export default function App() {
   const [role, setRole] = useState('passenger');
-
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [loggedIn, setLoggedIn] = useState(false);
-
-  // بيانات السيارة
-  const [carType, setCarType] = useState('');
-  const [carModel, setCarModel] = useState('');
+  const [car, setCar] = useState('');
   const [carColor, setCarColor] = useState('');
   const [plate, setPlate] = useState('');
 
-  const [available, setAvailable] = useState(false);
+  const [confirmation, setConfirmation] = useState(null);
+  const [verificationCode, setVerificationCode] = useState('');
+  const [sendingCode, setSendingCode] = useState(false);
+  const [verifyingCode, setVerifyingCode] = useState(false);
 
-  // بيانات الرحلة
+  const [loggedIn, setLoggedIn] = useState(false);
   const [from, setFrom] = useState('مركز كربلاء');
   const [to, setTo] = useState('الهندية');
   const [rideRequested, setRideRequested] = useState(false);
-
-  const [driverStatus, setDriverStatus] = useState('new');
+  const [available, setAvailable] = useState(false);
 
   const fare = getFare(from, to);
 
-  // تسجيل الحساب التجريبي
-  const register = () => {
-    if (!name.trim() || !phone.trim()) {
-      Alert.alert('تنبيه', 'يرجى إدخال الاسم ورقم الهاتف');
+  async function sendVerificationCode() {
+    if (!name.trim()) {
+      Alert.alert('تنبيه', 'اكتب اسمك أولاً');
       return;
     }
 
-    if (role === 'driver') {
-      if (
-        !carType.trim() ||
-        !carModel.trim() ||
-        !carColor.trim() ||
-        !plate.trim()
-      ) {
-        Alert.alert('تنبيه', 'يرجى إكمال بيانات السيارة');
-        return;
-      }
+    if (role === 'driver' && (!car.trim() || !carColor.trim() || !plate.trim())) {
+      Alert.alert('تنبيه', 'أكمل معلومات السيارة');
+      return;
     }
 
-    setLoggedIn(true);
-  };
+    let internationalPhone;
 
-  // تبديل وضع الراكب والسائق
-  const switchRole = () => {
-    setRole(role === 'passenger' ? 'driver' : 'passenger');
-    setDriverStatus('new');
-  };
+    try {
+      internationalPhone = normalizeIraqiPhone(phone);
+    } catch (error) {
+      Alert.alert('رقم الهاتف', error.message);
+      return;
+    }
 
-  // طلب رحلة تجريبي
-  const requestRide = () => {
+    try {
+      setSendingCode(true);
+
+      const result = await auth().signInWithPhoneNumber(internationalPhone);
+
+      setConfirmation(result);
+      Alert.alert('تم الإرسال', 'أدخل رمز التحقق الذي وصلك برسالة SMS');
+    } catch (error) {
+      console.log('SMS error:', error);
+      Alert.alert(
+        'تعذر إرسال الرمز',
+        error.message || 'تأكد من إعدادات Firebase واتصال الإنترنت'
+      );
+    } finally {
+      setSendingCode(false);
+    }
+  }
+
+  async function verifyPhoneCode() {
+    if (!verificationCode.trim()) {
+      Alert.alert('تنبيه', 'أدخل رمز التحقق');
+      return;
+    }
+
+    try {
+      setVerifyingCode(true);
+
+      await confirmation.confirm(verificationCode.trim());
+
+      setLoggedIn(true);
+      setConfirmation(null);
+      setVerificationCode('');
+
+      Alert.alert('أهلاً بك', 'تم التحقق من رقم هاتفك بنجاح');
+    } catch (error) {
+      console.log('Verification error:', error);
+      Alert.alert('رمز غير صحيح', 'تأكد من الرمز وحاول مرة أخرى');
+    } finally {
+      setVerifyingCode(false);
+    }
+  }
+
+  async function logout() {
+    try {
+      await auth().signOut();
+    } catch (error) {
+      console.log(error);
+    }
+
+    setLoggedIn(false);
+    setConfirmation(null);
+    setRideRequested(false);
+    setAvailable(false);
+  }
+
+  function requestRide() {
     if (!fare) {
-      Alert.alert('تنبيه', 'السعر غير محدد لهذا المسار');
+      Alert.alert('تنبيه', 'هذه التسعيرة غير متوفرة حالياً');
       return;
     }
 
     setRideRequested(true);
 
     Alert.alert(
-      'تم',
-      'تم تسجيل طلبك التجريبي'
+      'تم تسجيل طلبك',
+      'تم تسجيل الطلب على هذه النسخة التجريبية. ربط الطلبات بين الراكب والسائق يحتاج إلى إكمال قاعدة البيانات.'
     );
-  };
+  }
 
-  // تغيير حالة الرحلة
-  const driverAction = (status) => {
-    setDriverStatus(status);
-  };
-
-  // تسجيل الخروج
-  const logout = () => {
-    setLoggedIn(false);
-    setAvailable(false);
+  function chooseArea(value, setter) {
+    setter(value);
     setRideRequested(false);
-    setDriverStatus('new');
-  };
+  }
 
-  // حقول الإدخال
-  const field = (label, value, setter, placeholder) => (
-    <View>
-      <Text style={styles.label}>{label}</Text>
+  function areaButton(title, value, selected, onPress) {
+    return (
+      <TouchableOpacity
+        key={value}
+        style={[styles.areaButton, selected && styles.selectedArea]}
+        onPress={onPress}
+      >
+        <Text style={[styles.areaText, selected && styles.selectedAreaText]}>
+          {title}
+        </Text>
+      </TouchableOpacity>
+    );
+  }
 
-      <TextInput
-        style={styles.input}
-        value={value}
-        onChangeText={setter}
-        placeholder={placeholder}
-        textAlign="right"
-      />
-    </View>
-  );
-
-  // أزرار المناطق
-  const areaButton = (area, selected, onPress) => (
-    <TouchableOpacity
-      key={area}
-      style={[
-        styles.area,
-        selected && styles.selected
-      ]}
-      onPress={onPress}
-    >
-      <Text style={styles.areaText}>
-        {selected ? '🔘 ' : '⚪ '}{area}
-      </Text>
-    </TouchableOpacity>
-  );
-
-  // شاشة تسجيل الحساب
   if (!loggedIn) {
     return (
-      <ScrollView
-        contentContainerStyle={styles.container}
-      >
+      <ScrollView contentContainerStyle={styles.container}>
         <Text style={styles.logo}>🚕</Text>
+        <Text style={styles.title}>تكسي الأصدقاء</Text>
+        <Text style={styles.subtitle}>مشوارك بأمان وراحة</Text>
 
-        <Text style={styles.title}>
-          تكسي الأصدقاء
-        </Text>
+        {!confirmation ? (
+          <>
+            <Text style={styles.sectionTitle}>اختر نوع الحساب</Text>
 
-        <Text style={styles.subtitle}>
-          مشوارك بأمان وراحة
-        </Text>
+            <View style={styles.row}>
+              <TouchableOpacity
+                style={[styles.roleButton, role === 'passenger' && styles.activeRole]}
+                onPress={() => setRole('passenger')}
+              >
+                <Text style={styles.buttonText}>راكب</Text>
+              </TouchableOpacity>
 
-        <View style={styles.card}>
-          <Text style={styles.heading}>
-            إنشاء حساب
-          </Text>
+              <TouchableOpacity
+                style={[styles.roleButton, role === 'driver' && styles.activeRole]}
+                onPress={() => setRole('driver')}
+              >
+                <Text style={styles.buttonText}>سائق</Text>
+              </TouchableOpacity>
+            </View>
 
-          <View style={styles.row}>
+            <TextInput
+              style={styles.input}
+              placeholder="الاسم الكامل"
+              value={name}
+              onChangeText={setName}
+              textAlign="right"
+            />
+
+            <TextInput
+              style={styles.input}
+              placeholder="رقم الهاتف العراقي"
+              value={phone}
+              onChangeText={setPhone}
+              keyboardType="phone-pad"
+              textAlign="right"
+            />
+
+            {role === 'driver' && (
+              <>
+                <TextInput
+                  style={styles.input}
+                  placeholder="نوع السيارة"
+                  value={car}
+                  onChangeText={setCar}
+                  textAlign="right"
+                />
+
+                <TextInput
+                  style={styles.input}
+                  placeholder="لون السيارة"
+                  value={carColor}
+                  onChangeText={setCarColor}
+                  textAlign="right"
+                />
+
+                <TextInput
+                  style={styles.input}
+                  placeholder="رقم لوحة السيارة"
+                  value={plate}
+                  onChangeText={setPlate}
+                  textAlign="right"
+                />
+              </>
+            )}
+
             <TouchableOpacity
-              style={[
-                styles.roleButton,
-                role === 'passenger' && styles.selected
-              ]}
-              onPress={() => setRole('passenger')}
+              style={styles.mainButton}
+              onPress={sendVerificationCode}
+              disabled={sendingCode}
             >
-              <Text style={styles.areaText}>
-                👤 راكب
-              </Text>
+              {sendingCode ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.buttonText}>إرسال رمز التحقق</Text>
+              )}
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            <Text style={styles.sectionTitle}>التحقق من رقم الهاتف</Text>
+
+            <TextInput
+              style={styles.input}
+              placeholder="أدخل رمز SMS"
+              value={verificationCode}
+              onChangeText={setVerificationCode}
+              keyboardType="number-pad"
+              textAlign="center"
+              maxLength={6}
+            />
+
+            <TouchableOpacity
+              style={styles.mainButton}
+              onPress={verifyPhoneCode}
+              disabled={verifyingCode}
+            >
+              {verifyingCode ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.buttonText}>تأكيد الرمز</Text>
+              )}
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[
-                styles.roleButton,
-                role === 'driver' && styles.selected
-              ]}
-              onPress={() => setRole('driver')}
+              style={styles.secondaryButton}
+              onPress={() => {
+                setConfirmation(null);
+                setVerificationCode('');
+              }}
             >
-              <Text style={styles.areaText}>
-                🚘 سائق
-              </Text>
+              <Text style={styles.secondaryText}>تغيير رقم الهاتف</Text>
             </TouchableOpacity>
-          </View>
-
-          {field(
-            'الاسم الكامل',
-            name,
-            setName,
-            'أدخل اسمك'
-          )}
-
-          {field(
-            'رقم الهاتف',
-            phone,
-            setPhone,
-            '07xxxxxxxxx'
-          )}
-
-          {role === 'driver' && (
-            <>
-              <Text style={styles.section}>
-                بيانات السيارة
-              </Text>
-
-              {field(
-                'نوع السيارة',
-                carType,
-                setCarType,
-                'مثلاً تويوتا'
-              )}
-
-              {field(
-                'موديل السيارة',
-                carModel,
-                setCarModel,
-                'مثلاً 2022'
-              )}
-
-              {field(
-                'لون السيارة',
-                carColor,
-                setCarColor,
-                'مثلاً أبيض'
-              )}
-
-              {field(
-                'رقم اللوحة',
-                plate,
-                setPlate,
-                'رقم اللوحة'
-              )}
-            </>
-          )}
-
-          <TouchableOpacity
-            style={styles.button}
-            onPress={register}
-          >
-            <Text style={styles.buttonText}>
-              متابعة
-            </Text>
-          </TouchableOpacity>
-        </View>
+          </>
+        )}
       </ScrollView>
     );
   }
 
-  // الشاشة الرئيسية
   return (
-    <ScrollView
-      contentContainerStyle={styles.container}
-    >
+    <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.logo}>🚕</Text>
+      <Text style={styles.title}>تكسي الأصدقاء</Text>
+      <Text style={styles.subtitle}>أهلاً {name}</Text>
 
-      <Text style={styles.title}>
-        تكسي الأصدقاء
-      </Text>
+      {role === 'passenger' ? (
+        <>
+          <Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
 
-      <Text style={styles.subtitle}>
-        أهلاً {name}
-      </Text>
+          {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value =>
+            areaButton(value, value, from === value, () => chooseArea(value, setFrom))
+          )}
 
-      <View style={styles.card}>
-        <Text style={styles.heading}>
-          {role === 'passenger'
-            ? 'وضع الراكب'
-            : 'وضع السائق'}
-        </Text>
+          <Text style={styles.sectionTitle}>حدد الوجهة</Text>
 
-        <TouchableOpacity
-          style={styles.switchButton}
-          onPress={switchRole}
-        >
-          <Text style={styles.switchText}>
-            التبديل إلى {
-              role === 'passenger'
-                ? 'وضع السائق'
-                : 'وضع الراكب'
-            }
+          {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value =>
+            areaButton(value, value, to === value, () => chooseArea(value, setTo))
+          )}
+
+          <View style={styles.fareBox}>
+            <Text style={styles.fareText}>
+              الأجرة: {fare ? `${fare} دينار` : 'غير متوفرة'}
+            </Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.mainButton}
+            onPress={requestRide}
+          >
+            <Text style={styles.buttonText}>اطلب تكسي</Text>
+          </TouchableOpacity>
+
+          {rideRequested && (
+            <Text style={styles.note}>
+              تم تسجيل الطلب على هذه النسخة التجريبية
+            </Text>
+          )}
+        </>
+      ) : (
+        <>
+          <Text style={styles.sectionTitle}>حساب السائق</Text>
+          <Text style={styles.info}>السيارة: {car}</Text>
+          <Text style={styles.info}>اللون: {carColor}</Text>
+          <Text style={styles.info}>رقم اللوحة: {plate}</Text>
+
+          <TouchableOpacity
+            style={[styles.mainButton, available && styles.availableButton]}
+            onPress={() => setAvailable(!available)}
+          >
+            <Text style={styles.buttonText}>
+              {available ? 'أنت متاح لاستقبال الطلبات' : 'تفعيل استقبال الطلبات'}
+            </Text>
+          </TouchableOpacity>
+
+          <Text style={styles.note}>
+            استقبال طلبات الركاب مباشرة يحتاج إلى إكمال ربط قاعدة البيانات.
           </Text>
-        </TouchableOpacity>
+        </>
+      )}
 
-        {role === 'passenger' ? (
-          <>
-            <Text style={styles.section}>
-              احجز رحلتك
-            </Text>
-
-            <Text style={styles.label}>
-              منطقة الانطلاق
-            </Text>
-
-            {areas.map(area =>
-              areaButton(
-                area,
-                from === area,
-                () => {
-                  setFrom(area);
-                  setRideRequested(false);
-                }
-              )
-            )}
-
-            <Text style={styles.label}>
-              منطقة الوصول
-            </Text>
-
-            {areas.map(area =>
-              areaButton(
-                area,
-                to === area,
-                () => {
-                  setTo(area);
-                  setRideRequested(false);
-                }
-              )
-            )}
-
-            <View style={styles.priceBox}>
-              <Text style={styles.label}>
-                أجرة الرحلة
-              </Text>
-
-              <Text style={styles.price}>
-                {fare
-                  ? `${fare.toLocaleString('en-US')} دينار`
-                  : 'السعر غير محدد'}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.button}
-              onPress={requestRide}
-            >
-              <Text style={styles.buttonText}>
-                طلب سيارة تكسي
-              </Text>
-            </TouchableOpacity>
-
-            {rideRequested && (
-              <Text style={styles.success}>
-                تم تسجيل الطلب تجريبياً
-              </Text>
-            )}
-          </>
-        ) : (
-          <>
-            <Text style={styles.section}>
-              بيانات سيارتك
-            </Text>
-
-            <Text style={styles.info}>
-              نوع السيارة: {carType}
-            </Text>
-
-            <Text style={styles.info}>
-              الموديل: {carModel}
-            </Text>
-
-            <Text style={styles.info}>
-              اللون: {carColor}
-            </Text>
-
-            <Text style={styles.info}>
-              رقم اللوحة: {plate}
-            </Text>
-
-            <View style={styles.priceBox}>
-              <Text style={styles.label}>
-                حالة السائق
-              </Text>
-
-              <Text style={styles.price}>
-                {available
-                  ? 'متاح لاستقبال الطلبات'
-                  : 'غير متاح'}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              style={[
-                styles.button,
-                {
-                  backgroundColor:
-                    available ? '#A33' : '#16834B'
-                }
-              ]}
-              onPress={() => setAvailable(!available)}
-            >
-              <Text style={styles.buttonText}>
-                {available
-                  ? 'إيقاف استقبال الطلبات'
-                  : 'أنا متاح للعمل'}
-              </Text>
-            </TouchableOpacity>
-
-            <Text style={styles.section}>
-              طلبات الرحلات
-            </Text>
-
-            <View style={styles.requestBox}>
-              <Text style={styles.heading}>
-                طلب تجريبي
-              </Text>
-
-              <Text style={styles.info}>
-                الراكب: أحمد
-              </Text>
-
-              <Text style={styles.info}>
-                الانطلاق: مركز كربلاء
-              </Text>
-
-              <Text style={styles.info}>
-                الوصول: الهندية
-              </Text>
-
-              <Text style={styles.price}>
-                8000 دينار
-              </Text>
-
-              {driverStatus === 'new' && (
-                <>
-                  <TouchableOpacity
-                    style={styles.button}
-                    onPress={() => {
-                      if (!available) {
-                        Alert.alert(
-                          'تنبيه',
-                          'يجب تفعيل حالة متاح أولاً'
-                        );
-                        return;
-                      }
-
-                      driverAction('accepted');
-                    }}
-                  >
-                    <Text style={styles.buttonText}>
-                      قبول الرحلة
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.rejectButton}
-                    onPress={() =>
-                      driverAction('rejected')
-                    }
-                  >
-                    <Text style={styles.buttonText}>
-                      رفض الرحلة
-                    </Text>
-                  </TouchableOpacity>
-                </>
-              )}
-
-              {driverStatus === 'accepted' && (
-                <>
-                  <Text style={styles.success}>
-                    تم قبول الرحلة
-                  </Text>
-
-                  <TouchableOpacity
-                    style={styles.button}
-                    onPress={() =>
-                      driverAction('started')
-                    }
-                  >
-                    <Text style={styles.buttonText}>
-                      بدء الرحلة
-                    </Text>
-                  </TouchableOpacity>
-                </>
-              )}
-
-              {driverStatus === 'started' && (
-                <>
-                  <Text style={styles.success}>
-                    الرحلة قيد التنفيذ
-                  </Text>
-
-                  <TouchableOpacity
-                    style={styles.button}
-                    onPress={() =>
-                      driverAction('completed')
-                    }
-                  >
-                    <Text style={styles.buttonText}>
-                      إنهاء الرحلة
-                    </Text>
-                  </TouchableOpacity>
-                </>
-              )}
-
-              {driverStatus === 'completed' && (
-                <Text style={styles.success}>
-                  اكتملت الرحلة تجريبياً
-                </Text>
-              )}
-
-              {driverStatus === 'rejected' && (
-                <Text style={styles.rejectText}>
-                  تم رفض الطلب تجريبياً
-                </Text>
-              )}
-            </View>
-          </>
-        )}
-
-        <TouchableOpacity
-          style={styles.logout}
-          onPress={logout}
-        >
-          <Text style={styles.logoutText}>
-            تسجيل الخروج
-          </Text>
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity style={styles.logoutButton} onPress={logout}>
+        <Text style={styles.logoutText}>تسجيل الخروج</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
 
-// تنسيقات التطبيق
 const styles = StyleSheet.create({
   container: {
     flexGrow: 1,
-    backgroundColor: '#F2F7F3',
-    justifyContent: 'center',
-    padding: 20,
-    paddingTop: 40
+    backgroundColor: '#f5f7f5',
+    alignItems: 'center',
+    padding: 22,
+    paddingTop: 55,
   },
-
   logo: {
     fontSize: 55,
-    textAlign: 'center'
+    marginBottom: 8,
   },
-
   title: {
     fontSize: 29,
     fontWeight: 'bold',
-    color: '#16834B',
-    textAlign: 'center'
+    color: '#168447',
+    marginBottom: 5,
   },
-
   subtitle: {
-    fontSize: 15,
-    color: '#777',
-    textAlign: 'center',
-    marginTop: 8,
-    marginBottom: 22
+    fontSize: 16,
+    color: '#555',
+    marginBottom: 28,
   },
-
-  card: {
-    backgroundColor: '#FFF',
-    padding: 20,
-    borderRadius: 18,
-    elevation: 4
-  },
-
-  heading: {
-    fontSize: 22,
-    fontWeight: 'bold',
+  sectionTitle: {
+    width: '100%',
     textAlign: 'right',
-    marginBottom: 12
-  },
-
-  section: {
-    fontSize: 19,
+    fontSize: 18,
     fontWeight: 'bold',
-    color: '#16834B',
-    textAlign: 'right',
-    marginTop: 20,
-    marginBottom: 10
+    color: '#222',
+    marginTop: 15,
+    marginBottom: 12,
   },
-
-  label: {
-    textAlign: 'right',
-    fontWeight: 'bold',
-    marginTop: 14,
-    marginBottom: 8,
-    color: '#333'
-  },
-
   input: {
+    width: '100%',
+    backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#DDD',
+    borderColor: '#ddd',
     borderRadius: 10,
-    padding: 13,
-    fontSize: 16
+    padding: 14,
+    marginBottom: 12,
+    fontSize: 16,
   },
-
   row: {
-    flexDirection: 'row-reverse',
-    marginBottom: 10
+    width: '100%',
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 15,
   },
-
   roleButton: {
     flex: 1,
-    padding: 13,
-    borderWidth: 1,
-    borderColor: '#DDD',
-    borderRadius: 10,
-    alignItems: 'center',
-    marginHorizontal: 4
-  },
-
-  selected: {
-    borderColor: '#16834B',
-    borderWidth: 2,
-    backgroundColor: '#E3F4E9'
-  },
-
-  area: {
-    borderWidth: 1,
-    borderColor: '#DDD',
-    padding: 13,
-    borderRadius: 10,
-    marginBottom: 8
-  },
-
-  areaText: {
-    textAlign: 'right',
-    fontSize: 16
-  },
-
-  button: {
-    backgroundColor: '#16834B',
+    backgroundColor: '#777',
     padding: 15,
-    borderRadius: 12,
+    borderRadius: 10,
     alignItems: 'center',
-    marginTop: 15
   },
-
+  activeRole: {
+    backgroundColor: '#168447',
+  },
+  mainButton: {
+    width: '100%',
+    backgroundColor: '#168447',
+    padding: 16,
+    borderRadius: 10,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  availableButton: {
+    backgroundColor: '#2375c9',
+  },
   buttonText: {
-    color: '#FFF',
+    color: '#fff',
+    fontWeight: 'bold',
     fontSize: 17,
-    fontWeight: 'bold'
   },
-
-  switchButton: {
-    backgroundColor: '#FFF5D6',
-    padding: 13,
-    borderRadius: 10,
-    alignItems: 'center'
-  },
-
-  switchText: {
-    color: '#765B00',
-    fontWeight: 'bold'
-  },
-
-  priceBox: {
-    backgroundColor: '#FFF8DF',
+  secondaryButton: {
     padding: 15,
-    borderRadius: 12,
-    marginTop: 18
+    marginTop: 8,
   },
-
-  price: {
-    fontSize: 22,
-    fontWeight: 'bold',
-    color: '#16834B',
-    textAlign: 'center',
-    marginTop: 8
-  },
-
-  info: {
-    textAlign: 'right',
+  secondaryText: {
+    color: '#168447',
     fontSize: 16,
-    marginVertical: 5
   },
-
-  requestBox: {
-    backgroundColor: '#F8FAF8',
-    padding: 15,
-    borderRadius: 12,
+  areaButton: {
+    width: '100%',
+    backgroundColor: '#fff',
     borderWidth: 1,
-    borderColor: '#DDD'
-  },
-
-  success: {
-    color: '#16834B',
-    textAlign: 'center',
-    fontWeight: 'bold',
-    marginTop: 15,
-    fontSize: 16
-  },
-
-  rejectButton: {
-    backgroundColor: '#A33',
+    borderColor: '#ddd',
     padding: 14,
     borderRadius: 10,
-    alignItems: 'center',
-    marginTop: 10
+    marginBottom: 9,
   },
-
-  rejectText: {
-    color: '#A33',
+  selectedArea: {
+    backgroundColor: '#168447',
+    borderColor: '#168447',
+  },
+  areaText: {
     textAlign: 'center',
-    marginTop: 15
+    fontSize: 16,
+    color: '#222',
   },
-
-  logout: {
-    alignItems: 'center',
-    padding: 15,
-    marginTop: 10
+  selectedAreaText: {
+    color: '#fff',
+    fontWeight: 'bold',
   },
-
+  fareBox: {
+    width: '100%',
+    backgroundColor: '#fff3c4',
+    padding: 18,
+    borderRadius: 10,
+    marginTop: 12,
+  },
+  fareText: {
+    textAlign: 'center',
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  info: {
+    width: '100%',
+    textAlign: 'right',
+    fontSize: 17,
+    marginBottom: 10,
+  },
+  note: {
+    textAlign: 'center',
+    color: '#666',
+    marginTop: 15,
+    lineHeight: 24,
+  },
+  logoutButton: {
+    marginTop: 30,
+    padding: 14,
+  },
   logoutText: {
-    color: '#A33',
-    fontWeight: 'bold'
-  }
+    color: '#b3261e',
+    fontSize: 16,
+  },
 });
-async function saveToFirebase(collection, documentId, data) {
-  const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/databases/(default)/documents/${collection}/${documentId}?key=${FIREBASE_API_KEY}`;
-
-  const fields = {};
-
-  Object.keys(data).forEach((key) => {
-    const value = data[key];
-
-    if (typeof value === 'string') {
-      fields[key] = { stringValue: value };
-    } else if (typeof value === 'number') {
-      fields[key] = { integerValue: String(value) };
-    } else if (typeof value === 'boolean') {
-      fields[key] = { booleanValue: value };
-    }
-  });
-
-  try {
-    const response = await fetch(url, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields })
-    });
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.error?.message || 'Firebase error');
-    }
-
-    return true;
-  } catch (error) {
-    Alert.alert('خطأ', error.message);
-    return false;
-  }
-}
