@@ -1,3 +1,4 @@
+
 {
   "expo": {
     "name": "taxi-friends-karbala",
@@ -21,12 +22,14 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "@react-native-firebase/app"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a2ca4361-a619-4f65-b24d-5129670a11b2"
+      }
     }
-   ,
-  "extra": {
-    "eas": {
-      "projectId": "a2ca4361-a619-4f65-b24d-5129670a11b2"
-    }
-  } 
   }
 }
