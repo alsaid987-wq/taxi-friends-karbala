@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "816172155777",
+    "project_id": "taxi-friends-karbala",
+    "storage_bucket": "taxi-friends-karbala.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:816172155777:android:bc4b9fc3f8de972f9f1e80",
+        "android_client_info": {
+          "package_name": "com.alsaid12.friendstaxi"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBEh00kjzvkI6nO08rloQBe9nmYDFOYwtA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
