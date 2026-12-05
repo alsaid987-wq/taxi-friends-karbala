@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>إدارة تكسي الأصدقاء</title>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#f3f7f4;color:#1f2937;font-family:Tahoma,Arial,sans-serif}
+    .wrap{max-width:1000px;margin:32px auto;padding:16px}.panel{background:#fff;border-radius:16px;padding:24px;box-shadow:0 5px 24px #1231}
+    h1{margin:0 0 8px;color:#168447}p{color:#64748b}.field{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;margin:8px 0 14px;font-size:16px}
+    button{border:0;border-radius:9px;padding:11px 16px;background:#168447;color:white;font-size:15px;cursor:pointer}
+    button:disabled{opacity:.55;cursor:wait}.secondary{background:#64748b}.danger{background:#b42318}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .hidden{display:none!important}.msg{padding:12px;border-radius:9px;background:#eff6ff;margin:12px 0;white-space:pre-wrap}.error{background:#fef2f2;color:#991b1b}
+    .driver{border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:14px 0;background:#fff}
+    .driver h3{margin:0 0 10px;color:#166534}.details{line-height:2}.tag{display:inline-block;padding:4px 10px;border-radius:20px;background:#fef3c7;color:#92400e;font-size:13px}
+    .active{background:#dcfce7;color:#166534}.blocked{background:#fee2e2;color:#991b1b}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <section class="panel">
+    <h1>🚕 تكسي الأصدقاء</h1>
+    <p>لوحة إدارة السائقين — كربلاء</p>
+    <div id="loginBox">
+      <h2>دخول المدير</h2>
+      <label>البريد الإلكتروني</label>
+      <input id="email" class="field" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
+      <label>كلمة المرور</label>
+      <input id="password" class="field" type="password" autocomplete="current-password" placeholder="كلمة المرور">
+      <button id="loginBtn">تسجيل الدخول</button>
+    </div>
+    <div id="adminBox" class="hidden">
+      <div class="top"><h2>طلبات السائقين</h2><button id="logoutBtn" class="secondary">تسجيل الخروج</button></div>
+      <div id="message" class="msg">جارٍ تحميل السائقين...</div>
+      <div id="drivers"></div>
+    </div>
+  </section>
+</div>
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+  import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCAsR8G0n8qkIMeRRAq5t_oODYEm3DjuKs",
+    authDomain: "taxi-friends-karbala.firebaseapp.com",
+    projectId: "taxi-friends-karbala",
+    storageBucket: "taxi-friends-karbala.firebasestorage.app",
+    messagingSenderId: "816172155777",
+    appId: "1:816172155777:web:48e56f13811ce2c19f1e80",
+    measurementId: "G-79KER0848Q"
+  };
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  const $ = id => document.getElementById(id);
+  let stopDrivers = null;
+
+  function showMessage(text, isError=false) {
+    $("message").textContent = text;
+    $("message").classList.toggle("error", isError);
+  }
+  function escapeHtml(value) {
+    return String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  function watchDrivers() {
+    if (stopDrivers) stopDrivers();
+    showMessage("جارٍ تحميل السائقين...");
+    const q = query(collection(db, "users"), where("role", "==", "driver"));
+    stopDrivers = onSnapshot(q, snapshot => {
+      $("drivers").innerHTML = "";
+      if (snapshot.empty) {
+        showMessage("لا توجد حسابات سائقين حتى الآن.");
+        return;
+      }
+      const items = snapshot.docs.map(s => ({id:s.id, ...s.data()}));
+      items.sort((a,b) => {
+        const order = {pending:0, active:1, blocked:2};
+        return (order[a.status] ?? 3) - (order[b.status] ?? 3);
+      });
+      showMessage("عدد السائقين: " + items.length);
+      for (const d of items) {
+        const status = d.status || "غير محدد";
+        const statusClass = status === "active" ? "active" : status === "blocked" ? "blocked" : "";
+        const card = document.createElement("article");
+        card.className = "driver";
+        card.innerHTML = `
+          <h3>${escapeHtml(d.name)}</h3>
+          <div class="details">
+            الهاتف: ${escapeHtml(d.phone)}<br>
+            السيارة: ${escapeHtml(d.car)}<br>
+            الموديل: ${escapeHtml(d.carModel)}<br>
+            اللون: ${escapeHtml(d.carColor)}<br>
+            رقم اللوحة: ${escapeHtml(d.plate)}<br>
+            الحالة: <span class="tag ${statusClass}">${escapeHtml(status)}</span>
+          </div>
+          <div class="row" style="margin-top:12px">
+            <button data-action="active" ${status === "active" ? "disabled" : ""}>اعتماد السائق</button>
+            <button class="danger" data-action="blocked" ${status === "blocked" ? "disabled" : ""}>حظر السائق</button>
+          </div>`;
+        card.querySelectorAll("button").forEach(btn => {
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            try {
+              await updateDoc(doc(db, "users", d.id), {status: btn.dataset.action});
+              showMessage("تم تحديث حالة السائق.");
+            } catch (e) {
+              showMessage("تعذر تحديث الحالة: " + (e.message || e), true);
+              btn.disabled = false;
+            }
+          });
+        });
+        $("drivers").appendChild(card);
+      }
+    }, error => {
+      showMessage("تعذر قراءة السائقين. تأكد من نشر قواعد Firestore وأنك داخل بحساب المدير الصحيح.\n" + error.message, true);
+    });
+  }
+
+  $("loginBtn").addEventListener("click", async () => {
+    const email = $("email").value.trim();
+    const password = $("password").value;
+    if (!email || !password) { alert("اكتب البريد الإلكتروني وكلمة المرور."); return; }
+    $("loginBtn").disabled = true;
+    try {
+      await signInWithEmailAndPassword(auth, email, password);
+    } catch (e) {
+      alert("تعذر تسجيل الدخول: " + (e.message || e));
+    } finally {
+      $("loginBtn").disabled = false;
+    }
+  });
+  $("logoutBtn").addEventListener("click", () => signOut(auth));
+  onAuthStateChanged(auth, user => {
+    $("loginBox").classList.toggle("hidden", !!user);
+    $("adminBox").classList.toggle("hidden", !user);
+    if (user) watchDrivers();
+    else {
+      if (stopDrivers) stopDrivers();
+      stopDrivers = null;
+      $("drivers").innerHTML = "";
+    }
+  });
+</script>
+</body>
+</html>
