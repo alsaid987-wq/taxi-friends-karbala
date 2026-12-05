@@ -28,18 +28,35 @@ export default function App() {
   const fare = getFare(from, to);
 
   useEffect(() => {
-    const unsubscribe = auth().onAuthStateChanged(async user => {
+    let unsubscribeProfile = null;
+    const unsubscribeAuth = auth().onAuthStateChanged(user => {
+      if (unsubscribeProfile) {
+        unsubscribeProfile();
+        unsubscribeProfile = null;
+      }
       if (!user) { setProfile(null); return; }
-      try {
-        const snap = await firestore().collection('users').doc(user.uid).get();
-        if (snap.exists) {
-          const data = { ...snap.data(), uid: user.uid };
-          setProfile(data); setName(data.name || ''); setPhone(data.phone || ''); setRole(data.role || 'passenger');
-          setCar(data.car || ''); setCarModel(data.carModel || ''); setCarColor(data.carColor || ''); setPlate(data.plate || '');
-        } else { setProfile(null); }
-      } catch (error) { console.log('Profile load error:', error); Alert.alert('تعذر تحميل الحساب', 'تحقق من اتصال الإنترنت وقواعد قاعدة البيانات.'); }
+
+      unsubscribeProfile = firestore().collection('users').doc(user.uid).onSnapshot(snap => {
+        if (!snap.exists) { setProfile(null); return; }
+        const data = { ...snap.data(), uid: user.uid };
+        setProfile(data);
+        setName(data.name || '');
+        setPhone(data.phone || '');
+        setRole(data.role || 'passenger');
+        setCar(data.car || '');
+        setCarModel(data.carModel || '');
+        setCarColor(data.carColor || '');
+        setPlate(data.plate || '');
+      }, error => {
+        console.log('Profile listener error:', error);
+        Alert.alert('تعذر تحميل الحساب', 'تحقق من اتصال الإنترنت وقواعد قاعدة البيانات.');
+      });
     });
-    return unsubscribe;
+
+    return () => {
+      unsubscribeAuth();
+      if (unsubscribeProfile) unsubscribeProfile();
+    };
   }, []);
 
   useEffect(() => {
@@ -114,11 +131,6 @@ export default function App() {
     finally { setLoading(false); }
   }
 
-  async function logout() {
-    try { await auth().signOut(); setProfile(null); setActiveRide(null); setAvailableRides([]); }
-    catch (error) { Alert.alert('تنبيه', 'تعذر تسجيل الخروج حالياً.'); }
-  }
-
   function areaButton(value, selected, onPress) {
     return <TouchableOpacity key={value} style={[styles.areaButton, selected && styles.selectedArea]} onPress={onPress}>
       <Text style={[styles.areaText, selected && styles.selectedAreaText]}>{value}</Text></TouchableOpacity>;
@@ -163,7 +175,6 @@ export default function App() {
           <Text style={styles.info}>الراكب: {ride.passengerName}</Text><Text style={styles.info}>الهاتف: {ride.passengerPhone}</Text><Text style={styles.info}>من: {ride.from}</Text>
           <Text style={styles.info}>إلى: {ride.to}</Text><Text style={styles.info}>الأجرة: {ride.fare} دينار</Text>
           <TouchableOpacity style={styles.mainButton} onPress={() => acceptRide(ride)} disabled={loading}><Text style={styles.buttonText}>قبول الطلب</Text></TouchableOpacity></View>)}</>}
-    <TouchableOpacity style={styles.logoutButton} onPress={logout}><Text style={styles.logoutText}>تسجيل الخروج</Text></TouchableOpacity>
   </ScrollView>;
 }
 
@@ -183,5 +194,4 @@ const styles = StyleSheet.create({
   fareBox: { width: '100%', backgroundColor: '#fff3c4', padding: 18, borderRadius: 10, marginTop: 12 }, fareText: { textAlign: 'center', fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
   info: { width: '100%', textAlign: 'right', fontSize: 16, marginBottom: 8, color: '#222' }, note: { textAlign: 'center', color: '#666', marginTop: 15, lineHeight: 24 },
   rideCard: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 12, padding: 14, marginTop: 10 },
-  logoutButton: { marginTop: 30, padding: 14 }, logoutText: { color: '#b3261e', fontSize: 16 },
 });
