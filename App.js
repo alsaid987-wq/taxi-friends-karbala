@@ -54,6 +54,7 @@ export default function App() {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [car, setCar] = useState('');
+  const [carModel, setCarModel] = useState('');
   const [carColor, setCarColor] = useState('');
   const [plate, setPlate] = useState('');
 
@@ -76,8 +77,8 @@ export default function App() {
       return;
     }
 
-    if (role === 'driver' && (!car.trim() || !carColor.trim() || !plate.trim())) {
-      Alert.alert('تنبيه', 'أكمل معلومات السيارة');
+    if (role === 'driver' && (!car.trim() || !carModel.trim() || !carColor.trim() || !plate.trim())) {
+      Alert.alert('تنبيه', 'أكمل نوع السيارة وموديلها ولونها ورقم لوحتها');
       return;
     }
 
@@ -205,17 +206,19 @@ export default function App() {
               </TouchableOpacity>
             </View>
 
+            <Text style={styles.inputLabel}>اسم الراكب أو السائق</Text>
             <TextInput
               style={styles.input}
-              placeholder="الاسم الكامل"
+              placeholder="اكتب الاسم الكامل"
               value={name}
               onChangeText={setName}
               textAlign="right"
             />
 
+            <Text style={styles.inputLabel}>رقم الهاتف</Text>
             <TextInput
               style={styles.input}
-              placeholder="رقم الهاتف العراقي"
+              placeholder="07XXXXXXXXX"
               value={phone}
               onChangeText={setPhone}
               keyboardType="phone-pad"
@@ -224,25 +227,37 @@ export default function App() {
 
             {role === 'driver' && (
               <>
+                <Text style={styles.inputLabel}>اسم السيارة / النوع</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="نوع السيارة"
+                  placeholder="مثال: تويوتا كامري"
                   value={car}
                   onChangeText={setCar}
                   textAlign="right"
                 />
 
+                <Text style={styles.inputLabel}>موديل السيارة</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="لون السيارة"
+                  placeholder="مثال: 2022"
+                  value={carModel}
+                  onChangeText={setCarModel}
+                  textAlign="right"
+                />
+
+                <Text style={styles.inputLabel}>لون السيارة</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="مثال: أبيض"
                   value={carColor}
                   onChangeText={setCarColor}
                   textAlign="right"
                 />
 
+                <Text style={styles.inputLabel}>رقم لوحة السيارة</Text>
                 <TextInput
                   style={styles.input}
-                  placeholder="رقم لوحة السيارة"
+                  placeholder="اكتب رقم اللوحة"
                   value={plate}
                   onChangeText={setPlate}
                   textAlign="right"
@@ -266,9 +281,10 @@ export default function App() {
           <>
             <Text style={styles.sectionTitle}>التحقق من رقم الهاتف</Text>
 
+            <Text style={styles.inputLabel}>رمز التحقق المرسل برسالة SMS</Text>
             <TextInput
               style={styles.input}
-              placeholder="أدخل رمز SMS"
+              placeholder="أدخل الرمز المكوّن من 6 أرقام"
               value={verificationCode}
               onChangeText={setVerificationCode}
               keyboardType="number-pad"
@@ -345,7 +361,10 @@ export default function App() {
       ) : (
         <>
           <Text style={styles.sectionTitle}>حساب السائق</Text>
-          <Text style={styles.info}>السيارة: {car}</Text>
+          <Text style={styles.info}>اسم السائق: {name}</Text>
+          <Text style={styles.info}>رقم الهاتف: {phone}</Text>
+          <Text style={styles.info}>اسم السيارة: {car}</Text>
+          <Text style={styles.info}>موديل السيارة: {carModel}</Text>
           <Text style={styles.info}>اللون: {carColor}</Text>
           <Text style={styles.info}>رقم اللوحة: {plate}</Text>
 
@@ -402,6 +421,15 @@ const styles = StyleSheet.create({
     color: '#222',
     marginTop: 15,
     marginBottom: 12,
+  },
+  inputLabel: {
+    width: '100%',
+    textAlign: 'right',
+    color: '#222',
+    fontSize: 15,
+    fontWeight: 'bold',
+    marginBottom: 6,
+    marginTop: 4,
   },
   input: {
     width: '100%',
