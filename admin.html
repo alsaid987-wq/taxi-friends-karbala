@@ -9,7 +9,7 @@
     .wrap{max-width:1000px;margin:32px auto;padding:16px}.panel{background:#fff;border-radius:16px;padding:24px;box-shadow:0 5px 24px #1231}
     h1{margin:0 0 8px;color:#168447}p{color:#64748b}.field{width:100%;padding:13px;border:1px solid #cbd5e1;border-radius:9px;margin:8px 0 14px;font-size:16px}
     button{border:0;border-radius:9px;padding:11px 16px;background:#168447;color:white;font-size:15px;cursor:pointer}
-    button:disabled{opacity:.55;cursor:wait}.secondary{background:#64748b}.danger{background:#b42318}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    button:disabled{opacity:.65;cursor:not-allowed}.secondary{background:#64748b}.danger{background:#b42318}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .hidden{display:none!important}.msg{padding:12px;border-radius:9px;background:#eff6ff;margin:12px 0;white-space:pre-wrap}.error{background:#fef2f2;color:#991b1b}
     .driver{border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:14px 0;background:#fff}
     .driver h3{margin:0 0 10px;color:#166534}.details{line-height:2}.tag{display:inline-block;padding:4px 10px;border-radius:20px;background:#fef3c7;color:#92400e;font-size:13px}
@@ -95,7 +95,7 @@
             الحالة: <span class="tag ${statusClass}">${escapeHtml(status)}</span>
           </div>
           <div class="row" style="margin-top:12px">
-            <button data-action="active" ${status === "active" ? "disabled" : ""}>اعتماد السائق</button>
+            <button data-action="active" ${status === "active" ? "disabled" : ""}>${status === "active" ? "تم اعتماد السائق" : "اعتماد السائق"}</button>
             <button class="danger" data-action="blocked" ${status === "blocked" ? "disabled" : ""}>حظر السائق</button>
           </div>`;
         card.querySelectorAll("button").forEach(btn => {
