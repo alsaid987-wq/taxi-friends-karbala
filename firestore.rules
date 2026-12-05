@@ -6,6 +6,11 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isAdmin() {
+      return signedIn()
+        && request.auth.uid == 'jVE8Wx0NqAU9vFVeSRwtMBr2FEu2';
+    }
+
     function myUser() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
@@ -47,17 +52,25 @@ service cloud.firestore {
             && request.resource.data.plate is string)
         );
 
-      allow get: if signedIn() && request.auth.uid == userId;
-      allow list: if false;
+      allow get: if signedIn()
+        && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
 
       // Users can only switch their own availability.
       // They cannot approve themselves, block themselves, or change their role.
-      allow update: if signedIn()
+      allow update: if (
+        isAdmin()
+        && resource.data.role == 'driver'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['active', 'blocked']
+      ) || (
+        signedIn()
         && request.auth.uid == userId
         && resource.data.role == 'driver'
         && resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAvailable'])
-        && request.resource.data.isAvailable is bool;
+        && request.resource.data.isAvailable is bool
+      );
 
       allow delete: if false;
     }
