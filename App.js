@@ -277,6 +277,10 @@ export default function App() {
   }
 
   async function requestRide() {
+    if (!pickupCoordinate || !destinationCoordinate) {
+      Alert.alert('حدد المواقع أولاً', 'يرجى تحديد موقع الانطلاق والوجهة على الخريطة قبل إرسال طلب التكسي.');
+      return;
+    }
     if (!fare) {
       Alert.alert('تنبيه', from === 'مركز كربلاء' && to === 'مركز كربلاء'
         ? 'حدد موقع الانطلاق والوجهة على الخريطة أولاً حتى نحسب الأجرة حسب مسافة الطريق.'
