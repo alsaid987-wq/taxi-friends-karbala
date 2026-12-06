@@ -17,15 +17,28 @@ function getFare(from, to, distanceKm) {
   return null;
 }
 
-function isWithinRushHours(start, end, date = new Date()) {
-  const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '');
-  if (!validTime(start) || !validTime(end)) return false;
-  const toMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+function isRushTimeActive(settings, date = new Date()) {
+  const months = Array.isArray(settings.rushMonths) ? settings.rushMonths : [1,2,3,4,5,6,10,11,12];
+  if (!months.includes(date.getMonth() + 1)) return false;
+  const toMinutes = value => {
+    if (!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(value || '')) return null;
+    return Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  };
   const now = date.getHours() * 60 + date.getMinutes();
-  const from = toMinutes(start);
-  const until = toMinutes(end);
-  if (from === until) return false;
-  return from < until ? now >= from && now < until : now >= from || now < until;
+  const inPeriod = period => {
+    if (!period) return false;
+    const start = toMinutes(period.start);
+    const end = toMinutes(period.end);
+    if (start === null || end === null || start === end) return false;
+    return start < end ? now >= start && now < end : now >= start || now < end;
+  };
+  const dailyPeriods = Array.isArray(settings.rushDailyPeriods) ? settings.rushDailyPeriods : [
+    {start: settings.rushStart || '07:00', end: settings.rushEnd || '08:45'},
+    {start: '12:30', end: '15:00'}
+  ];
+  if (dailyPeriods.some(inPeriod)) return true;
+  return date.getDay() === 4 && settings.thursdayNightEnabled !== false &&
+    inPeriod({start: settings.thursdayNightStart || '17:00', end: settings.thursdayNightEnd || '22:00'});
 }
 
 export default function App() {
@@ -47,7 +60,11 @@ export default function App() {
   const [destinationCoordinate, setDestinationCoordinate] = useState(null);
   const [routeInfo, setRouteInfo] = useState(null);
   const [pricingSettings, setPricingSettings] = useState({
-    rushEnabled: false, rushStart: '', rushEnd: '', rushSurcharge: 1000
+    rushEnabled: true,
+    rushMonths: [1,2,3,4,5,6,10,11,12],
+    rushDailyPeriods: [{start:'07:00',end:'08:45'},{start:'12:30',end:'15:00'}],
+    thursdayNightEnabled: true, thursdayNightStart: '17:00', thursdayNightEnd: '22:00',
+    rushSurcharge: 1000
   });
   const handleMapSelect = useCallback((coordinate) => {
     if (selectionTarget === 'pickup') setPickupCoordinate(coordinate);
@@ -63,7 +80,7 @@ export default function App() {
   }, []);
   const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
   const baseFare = getFare(from, to, routeDistanceKm);
-  const rushActive = pricingSettings.rushEnabled && isWithinRushHours(pricingSettings.rushStart, pricingSettings.rushEnd);
+  const rushActive = pricingSettings.rushEnabled && isRushTimeActive(pricingSettings);
   const rushSurcharge = rushActive ? Math.max(0, Number(pricingSettings.rushSurcharge) || 0) : 0;
   const fare = baseFare === null ? null : baseFare + rushSurcharge;
 
@@ -105,9 +122,14 @@ export default function App() {
       if (snapshot.exists) {
         const data = snapshot.data() || {};
         setPricingSettings({
-          rushEnabled: data.rushEnabled === true,
-          rushStart: data.rushStart || '',
-          rushEnd: data.rushEnd || '',
+          rushEnabled: data.rushEnabled !== false,
+          rushMonths: Array.isArray(data.rushMonths) ? data.rushMonths : [1,2,3,4,5,6,10,11,12],
+          rushDailyPeriods: Array.isArray(data.rushDailyPeriods) ? data.rushDailyPeriods : [
+            {start:'07:00',end:'08:45'},{start:'12:30',end:'15:00'}
+          ],
+          thursdayNightEnabled: data.thursdayNightEnabled !== false,
+          thursdayNightStart: data.thursdayNightStart || '17:00',
+          thursdayNightEnd: data.thursdayNightEnd || '22:00',
           rushSurcharge: Number.isFinite(Number(data.rushSurcharge)) ? Number(data.rushSurcharge) : 1000
         });
       }
