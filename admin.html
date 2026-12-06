@@ -12,6 +12,7 @@
     button:disabled{opacity:.65;cursor:not-allowed}.secondary{background:#64748b}.danger{background:#b42318}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .hidden{display:none!important}.msg{padding:12px;border-radius:9px;background:#eff6ff;margin:12px 0;white-space:pre-wrap}.error{background:#fef2f2;color:#991b1b}
     .driver{border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:14px 0;background:#fff}
+    .driver-photo{width:112px;height:112px;object-fit:cover;border-radius:50%;border:3px solid #e2e8f0;margin:8px 0}
     .driver h3{margin:0 0 10px;color:#166534}.details{line-height:2}.tag{display:inline-block;padding:4px 10px;border-radius:20px;background:#fef3c7;color:#92400e;font-size:13px}
     .active{background:#dcfce7;color:#166534}.blocked{background:#fee2e2;color:#991b1b}.top{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
   </style>
@@ -178,6 +179,8 @@
       showMessage("عدد السائقين: " + items.length);
       for (const d of items) {
         const status = d.status || "غير محدد";
+        const statusLabels = {pending:"بانتظار موافقة الإدارة",active:"معتمد ونشط",blocked:"موقوف"};
+        const statusLabel = statusLabels[status] || status;
         const statusClass = status === "active" ? "active" : status === "blocked" ? "blocked" : "";
         const card = document.createElement("article");
         card.className = "driver";
@@ -189,12 +192,19 @@
             الموديل: ${escapeHtml(d.carModel)}<br>
             اللون: ${escapeHtml(d.carColor)}<br>
             رقم اللوحة: ${escapeHtml(d.plate)}<br>
-            الحالة: <span class="tag ${statusClass}">${escapeHtml(status)}</span>
+            الحالة: <span class="tag ${statusClass}">${escapeHtml(statusLabel)}</span>
           </div>
           <div class="row" style="margin-top:12px">
             <button data-action="active" ${status === "active" ? "disabled" : ""}>${status === "active" ? "تم اعتماد السائق" : "اعتماد السائق"}</button>
             <button class="danger" data-action="blocked" ${status === "blocked" ? "disabled" : ""}>حظر السائق</button>
           </div>`;
+        if (typeof d.profilePhotoData === "string" && d.profilePhotoData.startsWith("data:image/jpeg;base64,") && d.profilePhotoData.length <= 700000) {
+          const photo = document.createElement("img");
+          photo.className = "driver-photo";
+          photo.src = d.profilePhotoData;
+          photo.alt = "الصورة الشخصية للسائق";
+          card.insertBefore(photo, card.querySelector(".details"));
+        }
         card.querySelectorAll("button").forEach(btn => {
           btn.addEventListener("click", async () => {
             btn.disabled = true;
