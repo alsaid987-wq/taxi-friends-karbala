@@ -10,6 +10,14 @@
         "image": "latest"
       },
       "environment": "preview"
+    },
+    "Preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "image": "latest"
+      },
+      "environment": "preview"
     }
   }
 }
