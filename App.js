@@ -152,23 +152,28 @@ export default function App() {
   }, [profile && profile.uid, profile && profile.role]);
 
   useEffect(() => {
-    if (!profile || profile.role !== 'driver' || profile.status !== 'active' || !profile.isAvailable) { setAvailableRides([]); return; }
+    if (!profile || profile.role !== 'driver' || profile.status !== 'active' || !profile.isAvailable || driverActiveRide) {
+      setAvailableRides([]);
+      return;
+    }
     const unsubscribe = firestore().collection('rides').where('status', '==', 'searching').limit(20)
       .onSnapshot(snapshot => setAvailableRides(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
         error => { console.log('Driver rides listener:', error); Alert.alert('تنبيه', 'تعذر تحميل الطلبات حالياً.'); });
     return unsubscribe;
-  }, [profile && profile.uid, profile && profile.role, profile && profile.status, profile && profile.isAvailable]);
+  }, [profile && profile.uid, profile && profile.role, profile && profile.status, profile && profile.isAvailable, driverActiveRide && driverActiveRide.id]);
 
   useEffect(() => {
     if (!profile || profile.role !== 'driver' || profile.status !== 'active') {
       setDriverActiveRide(null);
       return;
     }
-    const unsubscribe = firestore().collection('rides').where('driverId', '==', profile.uid).limit(5)
+    const unsubscribe = firestore().collection('rides')
+      .where('driverId', '==', profile.uid)
+      .where('status', '==', 'accepted')
+      .limit(1)
       .onSnapshot(snapshot => {
-        const ride = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
-          .find(item => item.status === 'accepted');
-        setDriverActiveRide(ride || null);
+        const ride = snapshot.docs[0] ? { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } : null;
+        setDriverActiveRide(ride);
       }, error => console.log('Driver active ride listener:', error));
     return unsubscribe;
   }, [profile && profile.uid, profile && profile.role, profile && profile.status]);
@@ -276,6 +281,28 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  function confirmFinishRide() {
+    if (!driverActiveRide) return;
+    Alert.alert('إنهاء المشوار', 'هل تؤكد أن المشوار اكتمل؟', [
+      { text: 'رجوع', style: 'cancel' },
+      { text: 'إنهاء المشوار', onPress: async () => {
+        try {
+          setLoading(true);
+          await firestore().collection('rides').doc(driverActiveRide.id).update({
+            status: 'completed',
+            completedAt: firestore.FieldValue.serverTimestamp()
+          });
+          Alert.alert('تم إنهاء المشوار', 'يمكنك الآن استقبال طلب جديد.');
+        } catch (error) {
+          console.log('Finish ride error:', error);
+          Alert.alert('تعذر إنهاء المشوار', 'تحقق من اتصال الإنترنت أو صلاحيات قاعدة البيانات.');
+        } finally {
+          setLoading(false);
+        }
+      }}
+    ]);
+  }
+
   async function toggleAvailability() {
     const next = !profile.isAvailable;
     try {
@@ -342,11 +369,23 @@ export default function App() {
       : <><Text style={styles.sectionTitle}>حساب السائق</Text>{!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
         <Text style={styles.info}>السيارة: {profile.car} - {profile.carModel}</Text><Text style={styles.info}>اللون: {profile.carColor}</Text><Text style={styles.info}>اللوحة: {profile.plate}</Text>
         <TouchableOpacity style={[styles.mainButton, profile.isAvailable && styles.availableButton]} onPress={toggleAvailability} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{profile.isAvailable ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}</Text>}</TouchableOpacity>
-        <Text style={styles.sectionTitle}>طلبات الركاب المتاحة ({availableRides.length})</Text>
-        {availableRides.length === 0 ? <Text style={styles.note}>لا توجد طلبات حالياً.</Text> : availableRides.map(ride => <View key={ride.id} style={styles.rideCard}>
-          <Text style={styles.info}>الراكب: {ride.passengerName}</Text><Text style={styles.info}>الهاتف: {ride.passengerPhone}</Text><Text style={styles.info}>من: {ride.from}</Text>
-          <Text style={styles.info}>إلى: {ride.to}</Text><Text style={styles.info}>الأجرة: {ride.fare} دينار</Text>
-          <TouchableOpacity style={styles.mainButton} onPress={() => acceptRide(ride)} disabled={loading}><Text style={styles.buttonText}>قبول الطلب</Text></TouchableOpacity></View>)}</>}
+        {driverActiveRide ? <View style={styles.rideCard}>
+          <Text style={styles.sectionTitle}>المشوار الحالي</Text>
+          <Text style={styles.info}>الراكب: {driverActiveRide.passengerName}</Text>
+          <Text style={styles.info}>الهاتف: {driverActiveRide.passengerPhone}</Text>
+          <Text style={styles.info}>من: {driverActiveRide.from}</Text>
+          <Text style={styles.info}>إلى: {driverActiveRide.to}</Text>
+          <Text style={styles.info}>الأجرة: {driverActiveRide.fare} دينار</Text>
+          <TouchableOpacity style={styles.mainButton} onPress={confirmFinishRide} disabled={loading}>
+            <Text style={styles.buttonText}>إنهاء المشوار</Text>
+          </TouchableOpacity>
+        </View> : <>
+          <Text style={styles.sectionTitle}>طلبات الركاب المتاحة ({availableRides.length})</Text>
+          {availableRides.length === 0 ? <Text style={styles.note}>لا توجد طلبات حالياً.</Text> : availableRides.map(ride => <View key={ride.id} style={styles.rideCard}>
+            <Text style={styles.info}>الراكب: {ride.passengerName}</Text><Text style={styles.info}>الهاتف: {ride.passengerPhone}</Text><Text style={styles.info}>من: {ride.from}</Text>
+            <Text style={styles.info}>إلى: {ride.to}</Text><Text style={styles.info}>الأجرة: {ride.fare} دينار</Text>
+            <TouchableOpacity style={styles.mainButton} onPress={() => acceptRide(ride)} disabled={loading}><Text style={styles.buttonText}>قبول الطلب</Text></TouchableOpacity></View>)}
+        </>}</>}
   </ScrollView>;
 }
 
