@@ -17,6 +17,17 @@ function getFare(from, to, distanceKm) {
   return null;
 }
 
+function isWithinRushHours(start, end, date = new Date()) {
+  const validTime = value => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value || '');
+  if (!validTime(start) || !validTime(end)) return false;
+  const toMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+  const now = date.getHours() * 60 + date.getMinutes();
+  const from = toMinutes(start);
+  const until = toMinutes(end);
+  if (from === until) return false;
+  return from < until ? now >= from && now < until : now >= from || now < until;
+}
+
 export default function App() {
   const [role, setRole] = useState('passenger');
   const [name, setName] = useState('');
@@ -35,6 +46,9 @@ export default function App() {
   const [pickupCoordinate, setPickupCoordinate] = useState(null);
   const [destinationCoordinate, setDestinationCoordinate] = useState(null);
   const [routeInfo, setRouteInfo] = useState(null);
+  const [pricingSettings, setPricingSettings] = useState({
+    rushEnabled: false, rushStart: '', rushEnd: '', rushSurcharge: 1000
+  });
   const handleMapSelect = useCallback((coordinate) => {
     if (selectionTarget === 'pickup') setPickupCoordinate(coordinate);
     else if (selectionTarget === 'destination') {
@@ -48,7 +62,10 @@ export default function App() {
     setSelectionTarget('destination');
   }, []);
   const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
-  const fare = getFare(from, to, routeDistanceKm);
+  const baseFare = getFare(from, to, routeDistanceKm);
+  const rushActive = pricingSettings.rushEnabled && isWithinRushHours(pricingSettings.rushStart, pricingSettings.rushEnd);
+  const rushSurcharge = rushActive ? Math.max(0, Number(pricingSettings.rushSurcharge) || 0) : 0;
+  const fare = baseFare === null ? null : baseFare + rushSurcharge;
 
   useEffect(() => {
     let unsubscribeProfile = null;
@@ -81,6 +98,22 @@ export default function App() {
       if (unsubscribeProfile) unsubscribeProfile();
     };
   }, []);
+
+  useEffect(() => {
+    if (!profile || profile.role !== 'passenger') return;
+    const unsubscribe = firestore().collection('settings').doc('pricing').onSnapshot(snapshot => {
+      if (snapshot.exists) {
+        const data = snapshot.data() || {};
+        setPricingSettings({
+          rushEnabled: data.rushEnabled === true,
+          rushStart: data.rushStart || '',
+          rushEnd: data.rushEnd || '',
+          rushSurcharge: Number.isFinite(Number(data.rushSurcharge)) ? Number(data.rushSurcharge) : 1000
+        });
+      }
+    }, error => console.log('Pricing settings listener:', error));
+    return unsubscribe;
+  }, [profile && profile.uid, profile && profile.role]);
 
   useEffect(() => {
     if (!profile || profile.role !== 'passenger') return;
@@ -137,6 +170,7 @@ export default function App() {
         destinationCoordinate: destinationCoordinate || null,
         routeDistanceKm: Number.isFinite(routeDistanceKm) ? routeDistanceKm : null,
         routeDurationMinutes: routeInfo ? routeInfo.durationMinutes : null,
+        baseFare: baseFare, rushSurcharge: rushSurcharge, rushActive: rushActive,
         status: 'searching', driverId: null, createdAt: firestore.FieldValue.serverTimestamp() });
       Alert.alert('تم إرسال الطلب', 'سيظهر طلبك للسائقين المعتمدين والمتاحين.');
     } catch (error) { console.log('Request ride error:', error); Alert.alert('تعذر إرسال الطلب', error.message || 'تحقق من اتصال الإنترنت.'); }
@@ -210,6 +244,7 @@ export default function App() {
         <View style={styles.fareBox}>
           <Text style={styles.fareText}>الأجرة: {fare ? fare.toLocaleString('en-US') + ' دينار' : 'حدد المسار لحساب الأجرة'}</Text>
           {from === 'مركز كربلاء' && to === 'مركز كربلاء' && routeInfo && <Text style={styles.info}>التسعيرة حسب مسافة الطريق: {routeInfo.distanceKm} كم</Text>}
+          {rushActive && baseFare !== null && <Text style={styles.info}>أجرة وقت الزحام: +{rushSurcharge.toLocaleString('en-US')} دينار</Text>}
           {(from === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(to)) || (to === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(from)) ? <Text style={styles.info}>أجرة الخط بين كربلاء والمنطقة: 8000 دينار</Text> : null}
         </View>
         {activeRide ? <View style={styles.fareBox}><Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
