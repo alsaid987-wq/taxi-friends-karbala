@@ -38,6 +38,10 @@ export default function App() {
     }
   }, [selectionTarget]);
   const handleRouteInfo = useCallback((info) => setRouteInfo(info), []);
+  const handleCurrentLocation = useCallback((coordinate) => {
+    setPickupCoordinate(coordinate);
+    setSelectionTarget('destination');
+  }, []);
   const fare = getFare(from, to);
 
   useEffect(() => {
