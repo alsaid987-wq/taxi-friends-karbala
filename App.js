@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
+import MapboxMap from './components/MapboxMap';
 
 function getFare(from, to) {
   if (!from || !to) return null;
@@ -159,7 +160,7 @@ export default function App() {
     <Text style={styles.logo}>🚕</Text><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.subtitle}>أهلاً {profile.name}</Text>
     {profile.status === 'blocked' ? <Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text>
       : profile.role === 'driver' && profile.status === 'pending' ? <><Text style={styles.sectionTitle}>طلبك بانتظار موافقة الإدارة</Text><Text style={styles.note}>لن تستقبل طلبات الركاب قبل موافقة المدير.</Text></>
-      : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
+      : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>الخريطة</Text><MapboxMap /><Text style={styles.note}>هذه معاينة أولية للخريطة. تحديد الموقع والمسار سيُضافان بالخطوة التالية.</Text><Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
         {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
         <Text style={styles.sectionTitle}>حدد الوجهة</Text>{['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, to === value, () => setTo(value)))}
         <View style={styles.fareBox}><Text style={styles.fareText}>الأجرة: {fare ? fare + ' دينار' : 'غير متوفرة'}</Text></View>
