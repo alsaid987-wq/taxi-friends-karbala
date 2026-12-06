@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
+import MapboxMap from './components/MapboxMap';
 
 function getFare(from, to) {
   if (!from || !to) return null;
@@ -159,7 +160,7 @@ export default function App() {
     <Text style={styles.logo}>🚕</Text><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.subtitle}>أهلاً {profile.name}</Text>
     {profile.status === 'blocked' ? <Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text>
       : profile.role === 'driver' && profile.status === 'pending' ? <><Text style={styles.sectionTitle}>طلبك بانتظار موافقة الإدارة</Text><Text style={styles.note}>لن تستقبل طلبات الركاب قبل موافقة المدير.</Text></>
-      : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
+      : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>الخريطة</Text><MapboxMap /><Text style={styles.note}>هذه معاينة أولية للخريطة. تحديد الموقع والمسار سيُضافان بالخطوة التالية.</Text><Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
         {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
         <Text style={styles.sectionTitle}>حدد الوجهة</Text>{['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, to === value, () => setTo(value)))}
         <View style={styles.fareBox}><Text style={styles.fareText}>الأجرة: {fare ? fare + ' دينار' : 'غير متوفرة'}</Text></View>
@@ -194,4 +195,5 @@ const styles = StyleSheet.create({
   fareBox: { width: '100%', backgroundColor: '#fff3c4', padding: 18, borderRadius: 10, marginTop: 12 }, fareText: { textAlign: 'center', fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
   info: { width: '100%', textAlign: 'right', fontSize: 16, marginBottom: 8, color: '#222' }, note: { textAlign: 'center', color: '#666', marginTop: 15, lineHeight: 24 },
   rideCard: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 12, padding: 14, marginTop: 10 },
+  mapPreview: { width: '100%', height: 280, borderRadius: 12, overflow: 'hidden', marginBottom: 10 },
 });
