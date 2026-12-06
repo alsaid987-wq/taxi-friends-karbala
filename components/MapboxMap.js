@@ -108,8 +108,9 @@ export default function MapboxMap({ selectionTarget, pickupCoordinate, destinati
     <View style={styles.container}>
       <MapView style={styles.map} styleURL={Mapbox.StyleURL.Street} onPress={handleMapPress}>
         <Camera
+          key={driverCoordinate ? driverCoordinate.join(',') : 'default-camera'}
           centerCoordinate={driverCoordinate || pickupCoordinate || destinationCoordinate || KARBALA_CENTER}
-          zoomLevel={pickupCoordinate || destinationCoordinate ? 14 : 12}
+          zoomLevel={driverCoordinate || pickupCoordinate || destinationCoordinate ? 15 : 12}
         />
         {routeShape && (
           <ShapeSource id="taxi-route-source" shape={routeShape}>
