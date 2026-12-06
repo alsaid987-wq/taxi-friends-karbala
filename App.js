@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import * as Location from 'expo-location';
 import MapboxMap from './components/MapboxMap';
+import * as ImagePicker from 'expo-image-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 
 function getFare(from, to, distanceKm) {
   if (!from || !to) return null;
@@ -50,6 +52,7 @@ export default function App() {
   const [carModel, setCarModel] = useState('');
   const [carColor, setCarColor] = useState('');
   const [plate, setPlate] = useState('');
+  const [driverPhotoData, setDriverPhotoData] = useState('');
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [from, setFrom] = useState('مركز كربلاء');
@@ -227,9 +230,34 @@ export default function App() {
     };
   }, [driverActiveRide && driverActiveRide.id, profile && profile.uid, profile && profile.role]);
 
+  async function chooseDriverPhoto() {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('إذن الصور مطلوب', 'اسمح للتطبيق بالوصول إلى الصور حتى تختار صورتك الشخصية.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 0.7
+      });
+      if (result.canceled || !result.assets || !result.assets[0]) return;
+      const resized = await ImageManipulator.manipulateAsync(
+        result.assets[0].uri, [{ resize: { width: 480, height: 480 } }],
+        { compress: 0.55, format: ImageManipulator.SaveFormat.JPEG, base64: true }
+      );
+      if (!resized.base64) { Alert.alert('تعذر تجهيز الصورة', 'اختَر صورة أخرى وحاول مجدداً.'); return; }
+      const photoData = 'data:image/jpeg;base64,' + resized.base64;
+      if (photoData.length > 700000) { Alert.alert('الصورة كبيرة', 'اختَر صورة أصغر حجماً حتى نتمكن من حفظها.'); return; }
+      setDriverPhotoData(photoData);
+    } catch (error) {
+      console.log('Driver photo selection error:', error);
+      Alert.alert('تعذر اختيار الصورة', 'حاول مرة أخرى.');
+    }
+  }
+
   async function finishRegistration() {
     if (!name.trim() || !phone.trim()) { Alert.alert('تنبيه', 'اكتب الاسم ورقم الهاتف.'); return; }
-    if (role === 'driver' && (!car.trim() || !carModel.trim() || !carColor.trim() || !plate.trim())) { Alert.alert('تنبيه', 'أكمل معلومات السيارة كلها.'); return; }
+    if (role === 'driver' && (!car.trim() || !carModel.trim() || !carColor.trim() || !plate.trim() || !driverPhotoData)) { Alert.alert('تنبيه', 'أكمل معلومات السيارة واختر صورتك الشخصية.'); return; }
     try {
       setLoading(true);
       let user = auth().currentUser;
@@ -238,6 +266,7 @@ export default function App() {
       const data = { uid: user.uid, role: role, name: name.trim(), phone: phone.trim(),
         car: role === 'driver' ? car.trim() : '', carModel: role === 'driver' ? carModel.trim() : '',
         carColor: role === 'driver' ? carColor.trim() : '', plate: role === 'driver' ? plate.trim() : '',
+        profilePhotoData: role === 'driver' ? driverPhotoData : '',
         status: role === 'driver' ? 'pending' : 'active', isAvailable: false,
         createdAt: firestore.FieldValue.serverTimestamp() };
       await firestore().collection('users').doc(user.uid).set(data);
@@ -275,7 +304,8 @@ export default function App() {
       setLoading(true);
       await firestore().collection('rides').doc(ride.id).update({ status: 'accepted', driverId: profile.uid,
         driverName: profile.name, driverPhone: profile.phone, driverCar: profile.car, driverCarModel: profile.carModel,
-        driverCarColor: profile.carColor, driverPlate: profile.plate, acceptedAt: firestore.FieldValue.serverTimestamp() });
+        driverCarColor: profile.carColor, driverPlate: profile.plate,
+        driverPhotoData: profile.profilePhotoData || '', acceptedAt: firestore.FieldValue.serverTimestamp() });
       Alert.alert('تم قبول الطلب', 'تم إسناد المشوار إلى حسابك.');
     } catch (error) { console.log('Accept ride error:', error); Alert.alert('لم يتم قبول الطلب', 'قد يكون سائق آخر قبله بالفعل، أو توجد مشكلة في صلاحيات قاعدة البيانات.'); }
     finally { setLoading(false); }
@@ -328,7 +358,10 @@ export default function App() {
       </View>
       <Text style={styles.inputLabel}>الاسم الكامل</Text><TextInput style={styles.input} placeholder="اكتب الاسم الكامل" value={name} onChangeText={setName} textAlign="right" />
       <Text style={styles.inputLabel}>رقم الهاتف</Text><TextInput style={styles.input} placeholder="07XXXXXXXXX" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textAlign="right" />
-      {role === 'driver' && <><Text style={styles.inputLabel}>اسم السيارة / النوع</Text><TextInput style={styles.input} placeholder="مثال: تويوتا كامري" value={car} onChangeText={setCar} textAlign="right" />
+      {role === 'driver' && <><Text style={styles.inputLabel}>الصورة الشخصية للسائق</Text>
+        <TouchableOpacity style={styles.photoButton} onPress={chooseDriverPhoto} disabled={loading}><Text style={styles.photoButtonText}>{driverPhotoData ? 'تغيير الصورة الشخصية' : 'اختيار الصورة الشخصية'}</Text></TouchableOpacity>
+        {driverPhotoData ? <Image source={{ uri: driverPhotoData }} style={styles.profilePhotoPreview} /> : <Text style={styles.note}>اختَر صورة واضحة لوجه السائق.</Text>}
+        <Text style={styles.inputLabel}>اسم السيارة / النوع</Text><TextInput style={styles.input} placeholder="مثال: تويوتا كامري" value={car} onChangeText={setCar} textAlign="right" />
         <Text style={styles.inputLabel}>موديل السيارة</Text><TextInput style={styles.input} placeholder="مثال: 2022" value={carModel} onChangeText={setCarModel} textAlign="right" />
         <Text style={styles.inputLabel}>لون السيارة</Text><TextInput style={styles.input} placeholder="مثال: أبيض" value={carColor} onChangeText={setCarColor} textAlign="right" />
         <Text style={styles.inputLabel}>رقم لوحة السيارة</Text><TextInput style={styles.input} placeholder="اكتب رقم اللوحة" value={plate} onChangeText={setPlate} textAlign="right" /></>}
@@ -363,10 +396,10 @@ export default function App() {
           {(from === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(to)) || (to === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(from)) ? <Text style={styles.info}>أجرة الخط بين كربلاء والمنطقة: 8000 دينار</Text> : null}
         </View>
         {activeRide ? <View style={styles.fareBox}><Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
-          {activeRide.status === 'accepted' && <><Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
+          {activeRide.status === 'accepted' && <>{activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}<Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text></>}</View>
           : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب تكسي</Text>}</TouchableOpacity>}</>
-      : <><Text style={styles.sectionTitle}>حساب السائق</Text>{!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
+      : <><Text style={styles.sectionTitle}>حساب السائق</Text>{profile.profilePhotoData ? <Image source={{ uri: profile.profilePhotoData }} style={styles.driverPhoto} /> : null}{!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
         <Text style={styles.info}>السيارة: {profile.car} - {profile.carModel}</Text><Text style={styles.info}>اللون: {profile.carColor}</Text><Text style={styles.info}>اللوحة: {profile.plate}</Text>
         <TouchableOpacity style={[styles.mainButton, profile.isAvailable && styles.availableButton]} onPress={toggleAvailability} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{profile.isAvailable ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}</Text>}</TouchableOpacity>
         {driverActiveRide ? <View style={styles.rideCard}>
@@ -396,6 +429,10 @@ const styles = StyleSheet.create({
   sectionTitle: { width: '100%', textAlign: 'right', fontSize: 18, fontWeight: 'bold', color: '#222', marginTop: 15, marginBottom: 12 },
   inputLabel: { width: '100%', textAlign: 'right', color: '#222', fontSize: 15, fontWeight: 'bold', marginBottom: 6, marginTop: 4 },
   input: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 10, padding: 14, marginBottom: 12, fontSize: 16 },
+  photoButton: { width: '100%', backgroundColor: '#e8f5ec', borderWidth: 1, borderColor: '#168447', padding: 14, borderRadius: 10, alignItems: 'center', marginBottom: 10 },
+  photoButtonText: { color: '#168447', fontWeight: 'bold', fontSize: 16 },
+  profilePhotoPreview: { width: 120, height: 120, borderRadius: 60, alignSelf: 'center', marginBottom: 14 },
+  driverPhoto: { width: 110, height: 110, borderRadius: 55, alignSelf: 'center', marginVertical: 12 },
   row: { width: '100%', flexDirection: 'row', gap: 10, marginBottom: 15 },
   roleButton: { flex: 1, backgroundColor: '#777', padding: 15, borderRadius: 10, alignItems: 'center' }, activeRole: { backgroundColor: '#168447' },
   mainButton: { width: '100%', backgroundColor: '#168447', padding: 16, borderRadius: 10, alignItems: 'center', marginTop: 12 }, availableButton: { backgroundColor: '#2375c9' },
