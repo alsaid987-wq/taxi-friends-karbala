@@ -147,6 +147,17 @@ service cloud.firestore {
         && request.resource.data.driverLocation.longitude >= -180
         && request.resource.data.driverLocation.longitude <= 180
         && request.resource.data.driverLocationUpdatedAt == request.time
+      ) || (
+        signedIn()
+        && myUser().role == 'driver'
+        && myUser().status == 'active'
+        && resource.data.status == 'accepted'
+        && resource.data.driverId == request.auth.uid
+        && request.resource.data.status == 'completed'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'completedAt'
+        ])
+        && request.resource.data.completedAt == request.time
       );
 
       allow delete: if false;
