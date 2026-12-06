@@ -186,7 +186,7 @@ export default function App() {
           </TouchableOpacity>
         </View>
         <Text style={styles.note}>{selectionTarget === 'pickup' ? 'اضغط على الخريطة لتحديد مكان انطلاقك.' : selectionTarget === 'destination' ? 'اضغط على الخريطة لتحديد وجهتك.' : 'تم اختيار النقطتين. يمكنك تغيير أي نقطة بالضغط على زرها.'}</Text>
-        <MapboxMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} />
+        <MapboxMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
         {routeInfo && <View style={styles.fareBox}><Text style={styles.fareText}>المسافة عبر الطريق: {routeInfo.distanceKm} كم</Text><Text style={styles.info}>الوقت التقريبي: {routeInfo.durationMinutes} دقيقة</Text></View>}
         <Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
         {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
