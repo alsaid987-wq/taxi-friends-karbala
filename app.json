@@ -30,6 +30,12 @@
         {
           "RNMapboxMapsVersion": "11.33.0"
         }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "نستخدم موقعك لتحديد نقطة انطلاق مشوارك."
+        }
       ]
     ],
     "extra": {
