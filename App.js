@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
+import * as Location from 'expo-location';
 import MapboxMap from './components/MapboxMap';
 
 function getFare(from, to, distanceKm) {
@@ -55,6 +56,8 @@ export default function App() {
   const [to, setTo] = useState('الهندية');
   const [activeRide, setActiveRide] = useState(null);
   const [availableRides, setAvailableRides] = useState([]);
+  const [driverActiveRide, setDriverActiveRide] = useState(null);
+  const [driverLocationStatus, setDriverLocationStatus] = useState('');
   const [selectionTarget, setSelectionTarget] = useState('pickup');
   const [pickupCoordinate, setPickupCoordinate] = useState(null);
   const [destinationCoordinate, setDestinationCoordinate] = useState(null);
@@ -155,6 +158,69 @@ export default function App() {
         error => { console.log('Driver rides listener:', error); Alert.alert('تنبيه', 'تعذر تحميل الطلبات حالياً.'); });
     return unsubscribe;
   }, [profile && profile.uid, profile && profile.role, profile && profile.status, profile && profile.isAvailable]);
+
+  useEffect(() => {
+    if (!profile || profile.role !== 'driver' || profile.status !== 'active') {
+      setDriverActiveRide(null);
+      return;
+    }
+    const unsubscribe = firestore().collection('rides').where('driverId', '==', profile.uid).limit(5)
+      .onSnapshot(snapshot => {
+        const ride = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))
+          .find(item => item.status === 'accepted');
+        setDriverActiveRide(ride || null);
+      }, error => console.log('Driver active ride listener:', error));
+    return unsubscribe;
+  }, [profile && profile.uid, profile && profile.role, profile && profile.status]);
+
+  useEffect(() => {
+    if (!driverActiveRide || !profile || profile.role !== 'driver') {
+      setDriverLocationStatus('');
+      return;
+    }
+    let subscription = null;
+    let cancelled = false;
+    async function startLocationSharing() {
+      try {
+        setDriverLocationStatus('جارٍ تشغيل مشاركة الموقع...');
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (!permission.granted) {
+          setDriverLocationStatus('اسمح للتطبيق باستخدام الموقع حتى يظهر مكانك للراكب.');
+          return;
+        }
+        if (cancelled) return;
+        subscription = await Location.watchPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+          timeInterval: 7000,
+          distanceInterval: 10
+        }, async position => {
+          if (cancelled) return;
+          const latitude = position.coords.latitude;
+          const longitude = position.coords.longitude;
+          try {
+            await firestore().collection('rides').doc(driverActiveRide.id).update({
+              driverLocation: { latitude, longitude },
+              driverLocationUpdatedAt: firestore.FieldValue.serverTimestamp()
+            });
+            if (!cancelled) setDriverLocationStatus('موقعك يُرسل للراكب أثناء المشوار.');
+          } catch (error) {
+            console.log('Driver location update error:', error);
+            if (!cancelled) setDriverLocationStatus('تعذر إرسال الموقع. تحقق من اتصال الإنترنت.');
+          }
+        });
+        if (!cancelled) setDriverLocationStatus('مشاركة الموقع مفعّلة للراكب.');
+        else if (subscription) subscription.remove();
+      } catch (error) {
+        console.log('Driver location tracking error:', error);
+        if (!cancelled) setDriverLocationStatus('تعذر تشغيل مشاركة الموقع.');
+      }
+    }
+    startLocationSharing();
+    return () => {
+      cancelled = true;
+      if (subscription) subscription.remove();
+    };
+  }, [driverActiveRide && driverActiveRide.id, profile && profile.uid, profile && profile.role]);
 
   async function finishRegistration() {
     if (!name.trim() || !phone.trim()) { Alert.alert('تنبيه', 'اكتب الاسم ورقم الهاتف.'); return; }
@@ -258,7 +324,7 @@ export default function App() {
           </TouchableOpacity>
         </View>
         <Text style={styles.note}>{selectionTarget === 'pickup' ? 'اضغط على الخريطة لتحديد مكان انطلاقك.' : selectionTarget === 'destination' ? 'اضغط على الخريطة لتحديد وجهتك.' : 'تم اختيار النقطتين. يمكنك تغيير أي نقطة بالضغط على زرها.'}</Text>
-        <MapboxMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
+        <MapboxMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
         {routeInfo && <View style={styles.fareBox}><Text style={styles.fareText}>المسافة عبر الطريق: {routeInfo.distanceKm} كم</Text><Text style={styles.info}>الوقت التقريبي: {routeInfo.durationMinutes} دقيقة</Text></View>}
         <Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
         {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
@@ -273,7 +339,7 @@ export default function App() {
           {activeRide.status === 'accepted' && <><Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text></>}</View>
           : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب تكسي</Text>}</TouchableOpacity>}</>
-      : <><Text style={styles.sectionTitle}>حساب السائق</Text><Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
+      : <><Text style={styles.sectionTitle}>حساب السائق</Text>{!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
         <Text style={styles.info}>السيارة: {profile.car} - {profile.carModel}</Text><Text style={styles.info}>اللون: {profile.carColor}</Text><Text style={styles.info}>اللوحة: {profile.plate}</Text>
         <TouchableOpacity style={[styles.mainButton, profile.isAvailable && styles.availableButton]} onPress={toggleAvailability} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{profile.isAvailable ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}</Text>}</TouchableOpacity>
         <Text style={styles.sectionTitle}>طلبات الركاب المتاحة ({availableRides.length})</Text>
