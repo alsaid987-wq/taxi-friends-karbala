@@ -303,6 +303,28 @@ export default function App() {
     finally { setLoading(false); }
   }
 
+  function confirmCancelRide() {
+    if (!activeRide || activeRide.status !== 'searching') return;
+    Alert.alert('إلغاء الطلب', 'هل تريد إلغاء طلب التكسي؟', [
+      { text: 'رجوع', style: 'cancel' },
+      { text: 'نعم، إلغاء الطلب', style: 'destructive', onPress: async () => {
+        try {
+          setLoading(true);
+          await firestore().collection('rides').doc(activeRide.id).update({
+            status: 'cancelled',
+            cancelledAt: firestore.FieldValue.serverTimestamp()
+          });
+          Alert.alert('تم إلغاء الطلب', 'يمكنك طلب تكسي جديد متى شئت.');
+        } catch (error) {
+          console.log('Cancel ride error:', error);
+          Alert.alert('تعذر إلغاء الطلب', 'ربما قبِل السائق الطلب في هذه اللحظة. حدّث الشاشة وحاول مجدداً.');
+        } finally {
+          setLoading(false);
+        }
+      }}
+    ]);
+  }
+
   async function acceptRide(ride) {
     try {
       setLoading(true);
@@ -401,7 +423,10 @@ export default function App() {
         </View>
         {activeRide ? <View style={styles.fareBox}><Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
           {activeRide.status === 'accepted' && <>{activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}<Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
-            <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text></>}</View>
+            <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text></>}
+          {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, { backgroundColor: '#b83232' }]} onPress={confirmCancelRide} disabled={loading}>
+            <Text style={styles.buttonText}>إلغاء طلب التكسي</Text>
+          </TouchableOpacity>}</View>
           : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب تكسي</Text>}</TouchableOpacity>}</>
       : <><Text style={styles.sectionTitle}>حساب السائق</Text>{profile.profilePhotoData ? <Image source={{ uri: profile.profilePhotoData }} style={styles.driverPhoto} /> : null}{!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
         <Text style={styles.info}>السيارة: {profile.car} - {profile.carModel}</Text><Text style={styles.info}>اللون: {profile.carColor}</Text><Text style={styles.info}>اللوحة: {profile.plate}</Text>
