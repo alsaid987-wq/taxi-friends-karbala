@@ -33,12 +33,31 @@
       <div class="top"><h2>طلبات السائقين</h2><button id="logoutBtn" class="secondary">تسجيل الخروج</button></div>
       <section class="driver">
         <h2>إدارة أوقات الزحام</h2>
-        <p>تُضاف الزيادة على الأجرة خلال الوقت المحدد الذي تختاره الإدارة.</p>
-        <label><input id="rushEnabled" type="checkbox"> تفعيل زيادة وقت الزحام</label>
-        <label for="rushStart">بداية وقت الزحام</label>
-        <input id="rushStart" class="field" type="time">
-        <label for="rushEnd">نهاية وقت الزحام</label>
-        <input id="rushEnd" class="field" type="time">
+        <p>تُضاف الزيادة خلال الأشهر والفترات المحددة أدناه، بحسب توقيت العراق المحلي.</p>
+        <label><input id="rushEnabled" type="checkbox" checked> تفعيل زيادة وقت الزحام</label>
+        <h3>الأشهر المشمولة</h3>
+        <div class="row" id="rushMonths">
+          <label><input type="checkbox" value="1" checked> الأول</label>
+          <label><input type="checkbox" value="2" checked> الثاني</label>
+          <label><input type="checkbox" value="3" checked> الثالث</label>
+          <label><input type="checkbox" value="4" checked> الرابع</label>
+          <label><input type="checkbox" value="5" checked> الخامس</label>
+          <label><input type="checkbox" value="6" checked> السادس</label>
+          <label><input type="checkbox" value="7"> السابع</label>
+          <label><input type="checkbox" value="8"> الثامن</label>
+          <label><input type="checkbox" value="9"> التاسع</label>
+          <label><input type="checkbox" value="10" checked> العاشر</label>
+          <label><input type="checkbox" value="11" checked> الحادي عشر</label>
+          <label><input type="checkbox" value="12" checked> الثاني عشر</label>
+        </div>
+        <h3>الفترات اليومية</h3>
+        <label for="rushMorningStart">من الصباح</label>
+        <div class="row"><input id="rushMorningStart" class="field" type="time" value="07:00"><span>إلى</span><input id="rushMorningEnd" class="field" type="time" value="08:45"></div>
+        <label for="rushNoonStart">من الظهر</label>
+        <div class="row"><input id="rushNoonStart" class="field" type="time" value="12:30"><span>إلى</span><input id="rushNoonEnd" class="field" type="time" value="15:00"></div>
+        <h3>ليلة الجمعة (مساء الخميس)</h3>
+        <label><input id="thursdayNightEnabled" type="checkbox" checked> تفعيل فترة مساء الخميس</label>
+        <div class="row"><input id="thursdayNightStart" class="field" type="time" value="17:00"><span>إلى</span><input id="thursdayNightEnd" class="field" type="time" value="22:00"></div>
         <label for="rushSurcharge">مقدار الزيادة بالدينار</label>
         <input id="rushSurcharge" class="field" type="number" min="0" step="500" value="1000">
         <div class="row"><button id="savePricingBtn">حفظ إعدادات الأسعار</button></div>
@@ -82,9 +101,17 @@
     if (stopPricing) stopPricing();
     stopPricing = onSnapshot(doc(db, "settings", "pricing"), snapshot => {
       const data = snapshot.exists() ? snapshot.data() : {};
-      $("rushEnabled").checked = data.rushEnabled === true;
-      $("rushStart").value = data.rushStart || "";
-      $("rushEnd").value = data.rushEnd || "";
+      $("rushEnabled").checked = data.rushEnabled !== false;
+      const months = Array.isArray(data.rushMonths) ? data.rushMonths : [1,2,3,4,5,6,10,11,12];
+      document.querySelectorAll("#rushMonths input").forEach(input => { input.checked = months.includes(Number(input.value)); });
+      const periods = Array.isArray(data.rushDailyPeriods) ? data.rushDailyPeriods : [{start:"07:00",end:"08:45"},{start:"12:30",end:"15:00"}];
+      $("rushMorningStart").value = periods[0]?.start || "07:00";
+      $("rushMorningEnd").value = periods[0]?.end || "08:45";
+      $("rushNoonStart").value = periods[1]?.start || "12:30";
+      $("rushNoonEnd").value = periods[1]?.end || "15:00";
+      $("thursdayNightEnabled").checked = data.thursdayNightEnabled !== false;
+      $("thursdayNightStart").value = data.thursdayNightStart || "17:00";
+      $("thursdayNightEnd").value = data.thursdayNightEnd || "22:00";
       $("rushSurcharge").value = Number.isFinite(Number(data.rushSurcharge)) ? Number(data.rushSurcharge) : 1000;
       $("pricingMessage").textContent = snapshot.exists() ? "تم تحميل إعدادات الأسعار." : "لم تُحفظ إعدادات الزحام بعد. يمكنك تحديدها ثم الحفظ.";
       $("pricingMessage").classList.remove("error");
@@ -96,11 +123,19 @@
 
   $("savePricingBtn").addEventListener("click", async () => {
     const rushEnabled = $("rushEnabled").checked;
-    const rushStart = $("rushStart").value;
-    const rushEnd = $("rushEnd").value;
+    const rushMonths = Array.from(document.querySelectorAll("#rushMonths input:checked")).map(input => Number(input.value));
+    const rushDailyPeriods = [
+      {start:$("rushMorningStart").value, end:$("rushMorningEnd").value},
+      {start:$("rushNoonStart").value, end:$("rushNoonEnd").value}
+    ];
+    const thursdayNightEnabled = $("thursdayNightEnabled").checked;
+    const thursdayNightStart = $("thursdayNightStart").value;
+    const thursdayNightEnd = $("thursdayNightEnd").value;
     const rushSurcharge = Number($("rushSurcharge").value);
-    if (rushEnabled && (!rushStart || !rushEnd || rushStart === rushEnd)) {
-      alert("حدد بداية ونهاية مختلفتين لوقت الزحام.");
+    const validPeriod = period => period.start && period.end && period.start !== period.end;
+    if (rushEnabled && (rushMonths.length === 0 || !rushDailyPeriods.every(validPeriod) ||
+        (thursdayNightEnabled && (!thursdayNightStart || !thursdayNightEnd || thursdayNightStart === thursdayNightEnd)))) {
+      alert("تأكد من اختيار شهر واحد على الأقل وتحديد أوقات صحيحة ومختلفة لكل فترة مفعّلة.");
       return;
     }
     if (!Number.isFinite(rushSurcharge) || rushSurcharge < 0) {
@@ -110,7 +145,8 @@
     $("savePricingBtn").disabled = true;
     try {
       await setDoc(doc(db, "settings", "pricing"), {
-        rushEnabled, rushStart, rushEnd, rushSurcharge,
+        rushEnabled, rushMonths, rushDailyPeriods, thursdayNightEnabled,
+        thursdayNightStart, thursdayNightEnd, rushSurcharge,
         updatedAt: new Date().toISOString()
       }, {merge:true});
       $("pricingMessage").textContent = "تم حفظ إعدادات الأسعار.";
