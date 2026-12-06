@@ -249,9 +249,13 @@ export default function App() {
       const photoData = 'data:image/jpeg;base64,' + resized.base64;
       if (photoData.length > 700000) { Alert.alert('الصورة كبيرة', 'اختَر صورة أصغر حجماً حتى نتمكن من حفظها.'); return; }
       setDriverPhotoData(photoData);
+      if (profile && profile.role === 'driver') {
+        await firestore().collection('users').doc(profile.uid).update({ profilePhotoData: photoData });
+        Alert.alert('تم تحديث الصورة', 'تم حفظ صورتك الشخصية بنجاح.');
+      }
     } catch (error) {
       console.log('Driver photo selection error:', error);
-      Alert.alert('تعذر اختيار الصورة', 'حاول مرة أخرى.');
+      Alert.alert('تعذر تحديث الصورة', error.message || 'تحقق من اتصال الإنترنت وحاول مرة أخرى.');
     }
   }
 
@@ -434,7 +438,10 @@ export default function App() {
   return <ScrollView contentContainerStyle={styles.container}>
     <Text style={styles.logo}>🚕</Text><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.subtitle}>أهلاً {profile.name}</Text>
     {profile.status === 'blocked' ? <Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text>
-      : profile.role === 'driver' && profile.status === 'pending' ? <><Text style={styles.sectionTitle}>طلبك بانتظار موافقة الإدارة</Text><Text style={styles.note}>لن تستقبل طلبات الركاب قبل موافقة المدير.</Text></>
+      : profile.role === 'driver' && profile.status === 'pending' ? <><Text style={styles.sectionTitle}>طلبك بانتظار موافقة الإدارة</Text>
+        <Text style={styles.note}>لن تستقبل طلبات الركاب قبل موافقة المدير.</Text>
+        {profile.profilePhotoData ? <Image source={{ uri: profile.profilePhotoData }} style={styles.driverPhoto} /> : <Text style={styles.note}>أضف صورتك الشخصية حتى تتمكن الإدارة من مراجعة طلبك.</Text>}
+        <TouchableOpacity style={styles.photoButton} onPress={chooseDriverPhoto} disabled={loading}><Text style={styles.photoButtonText}>{profile.profilePhotoData ? 'تغيير الصورة الشخصية' : 'إضافة الصورة الشخصية'}</Text></TouchableOpacity></>
       : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>حدد موقع الانطلاق والوجهة على الخريطة</Text>
         <View style={styles.row}>
           <TouchableOpacity style={[styles.locationButton, selectionTarget === 'pickup' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('pickup')}>
@@ -463,7 +470,9 @@ export default function App() {
             <Text style={styles.buttonText}>إلغاء طلب التكسي</Text>
           </TouchableOpacity>}</View>
           : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب تكسي</Text>}</TouchableOpacity>}</>
-      : <><Text style={styles.sectionTitle}>حساب السائق</Text>{profile.profilePhotoData ? <Image source={{ uri: profile.profilePhotoData }} style={styles.driverPhoto} /> : null}{!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
+      : <><Text style={styles.sectionTitle}>حساب السائق</Text>{profile.profilePhotoData ? <Image source={{ uri: profile.profilePhotoData }} style={styles.driverPhoto} /> : <Text style={styles.note}>أضف صورتك الشخصية.</Text>}
+        <TouchableOpacity style={styles.photoButton} onPress={chooseDriverPhoto} disabled={loading}><Text style={styles.photoButtonText}>{profile.profilePhotoData ? 'تغيير الصورة الشخصية' : 'إضافة الصورة الشخصية'}</Text></TouchableOpacity>
+        {!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
         <Text style={styles.info}>السيارة: {profile.car} - {profile.carModel}</Text><Text style={styles.info}>اللون: {profile.carColor}</Text><Text style={styles.info}>اللوحة: {profile.plate}</Text>
         <TouchableOpacity style={[styles.mainButton, profile.isAvailable && styles.availableButton]} onPress={toggleAvailability} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{profile.isAvailable ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}</Text>}</TouchableOpacity>
         {driverActiveRide ? <View style={styles.rideCard}>
