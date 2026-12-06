@@ -32,7 +32,10 @@ export default function App() {
   const [routeInfo, setRouteInfo] = useState(null);
   const handleMapSelect = useCallback((coordinate) => {
     if (selectionTarget === 'pickup') setPickupCoordinate(coordinate);
-    else if (selectionTarget === 'destination') setDestinationCoordinate(coordinate);
+    else if (selectionTarget === 'destination') {
+      setDestinationCoordinate(coordinate);
+      setSelectionTarget(null);
+    }
   }, [selectionTarget]);
   const handleRouteInfo = useCallback((info) => setRouteInfo(info), []);
   const fare = getFare(from, to);
