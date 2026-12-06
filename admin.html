@@ -31,6 +31,7 @@
     </div>
     <div id="adminBox" class="hidden">
       <div class="top"><h2>طلبات السائقين</h2><button id="logoutBtn" class="secondary">تسجيل الخروج</button></div>
+      <div id="adminIdentity" class="msg">حساب المدير: جارٍ التحقق...</div>
       <section class="driver">
         <h2>إدارة أوقات الزحام</h2>
         <p>تُضاف الزيادة خلال الأشهر والفترات المحددة أدناه، بحسب توقيت العراق المحلي.</p>
@@ -230,7 +231,7 @@
   onAuthStateChanged(auth, user => {
     $("loginBox").classList.toggle("hidden", !!user);
     $("adminBox").classList.toggle("hidden", !user);
-    if (user) { watchDrivers(); watchPricing(); }
+    if (user) { $("adminIdentity").textContent = "معرّف حساب الدخول (UID): " + user.uid; watchDrivers(); watchPricing(); }
     else {
       if (stopDrivers) stopDrivers();
       if (stopPricing) stopPricing();
