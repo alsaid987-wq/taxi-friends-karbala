@@ -18,7 +18,7 @@ function getFare(from, to, distanceKm) {
 }
 
 function isWithinRushHours(start, end, date = new Date()) {
-  const validTime = value => /^([01]\\d|2[0-3]):[0-5]\\d$/.test(value || '');
+  const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value || '');
   if (!validTime(start) || !validTime(end)) return false;
   const toMinutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
   const now = date.getHours() * 60 + date.getMinutes();
