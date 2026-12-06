@@ -328,13 +328,34 @@ export default function App() {
   async function acceptRide(ride) {
     try {
       setLoading(true);
-      await firestore().collection('rides').doc(ride.id).update({ status: 'accepted', driverId: profile.uid,
-        driverName: profile.name, driverPhone: profile.phone, driverCar: profile.car, driverCarModel: profile.carModel,
-        driverCarColor: profile.carColor, driverPlate: profile.plate,
-        driverPhotoData: profile.profilePhotoData || '', acceptedAt: firestore.FieldValue.serverTimestamp() });
+      const rideRef = firestore().collection('rides').doc(ride.id);
+      const userRef = firestore().collection('users').doc(profile.uid);
+      await firestore().runTransaction(async transaction => {
+        const rideSnapshot = await transaction.get(rideRef);
+        const userSnapshot = await transaction.get(userRef);
+        if (!rideSnapshot.exists || rideSnapshot.data().status !== 'searching') {
+          throw new Error('هذا الطلب لم يعد متاحاً.');
+        }
+        if (!userSnapshot.exists || userSnapshot.data().role !== 'driver' ||
+            userSnapshot.data().status !== 'active' || userSnapshot.data().isAvailable !== true) {
+          throw new Error('حساب السائق غير مؤهل لاستقبال الطلبات.');
+        }
+        if (userSnapshot.data().activeRideId) {
+          throw new Error('لديك مشوار آخر لم يكتمل بعد.');
+        }
+        transaction.update(userRef, { activeRideId: ride.id });
+        transaction.update(rideRef, {
+          status: 'accepted', driverId: profile.uid,
+          driverName: profile.name, driverPhone: profile.phone, driverCar: profile.car, driverCarModel: profile.carModel,
+          driverCarColor: profile.carColor, driverPlate: profile.plate,
+          driverPhotoData: profile.profilePhotoData || '', acceptedAt: firestore.FieldValue.serverTimestamp()
+        });
+      });
       Alert.alert('تم قبول الطلب', 'تم إسناد المشوار إلى حسابك.');
-    } catch (error) { console.log('Accept ride error:', error); Alert.alert('لم يتم قبول الطلب', 'قد يكون سائق آخر قبله بالفعل، أو توجد مشكلة في صلاحيات قاعدة البيانات.'); }
-    finally { setLoading(false); }
+    } catch (error) {
+      console.log('Accept ride error:', error);
+      Alert.alert('لم يتم قبول الطلب', error.message || 'قد يكون سائق آخر قبله بالفعل، أو لديك مشوار آخر غير مكتمل.');
+    } finally { setLoading(false); }
   }
 
   function confirmFinishRide() {
@@ -344,14 +365,28 @@ export default function App() {
       { text: 'إنهاء المشوار', onPress: async () => {
         try {
           setLoading(true);
-          await firestore().collection('rides').doc(driverActiveRide.id).update({
-            status: 'completed',
-            completedAt: firestore.FieldValue.serverTimestamp()
+          const rideRef = firestore().collection('rides').doc(driverActiveRide.id);
+          const userRef = firestore().collection('users').doc(profile.uid);
+          await firestore().runTransaction(async transaction => {
+            const rideSnapshot = await transaction.get(rideRef);
+            const userSnapshot = await transaction.get(userRef);
+            if (!rideSnapshot.exists || rideSnapshot.data().status !== 'accepted' ||
+                rideSnapshot.data().driverId !== profile.uid) {
+              throw new Error('هذا المشوار لم يعد مرتبطاً بحسابك.');
+            }
+            if (!userSnapshot.exists || userSnapshot.data().activeRideId !== driverActiveRide.id) {
+              throw new Error('تعذر التحقق من المشوار الحالي في حساب السائق.');
+            }
+            transaction.update(rideRef, {
+              status: 'completed',
+              completedAt: firestore.FieldValue.serverTimestamp()
+            });
+            transaction.update(userRef, { activeRideId: null });
           });
           Alert.alert('تم إنهاء المشوار', 'يمكنك الآن استقبال طلب جديد.');
         } catch (error) {
           console.log('Finish ride error:', error);
-          Alert.alert('تعذر إنهاء المشوار', 'تحقق من اتصال الإنترنت أو صلاحيات قاعدة البيانات.');
+          Alert.alert('تعذر إنهاء المشوار', error.message || 'تحقق من اتصال الإنترنت أو صلاحيات قاعدة البيانات.');
         } finally {
           setLoading(false);
         }
