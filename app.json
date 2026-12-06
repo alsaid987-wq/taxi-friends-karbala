@@ -26,6 +26,14 @@
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "تكسي الأصدقاء يحتاج الوصول إلى الصور لاختيار الصورة الشخصية للسائق.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "@rnmapbox/maps",
         {
           "RNMapboxMapsVersion": "11.33.0"
