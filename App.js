@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
@@ -26,6 +26,15 @@ export default function App() {
   const [to, setTo] = useState('الهندية');
   const [activeRide, setActiveRide] = useState(null);
   const [availableRides, setAvailableRides] = useState([]);
+  const [selectionTarget, setSelectionTarget] = useState('pickup');
+  const [pickupCoordinate, setPickupCoordinate] = useState(null);
+  const [destinationCoordinate, setDestinationCoordinate] = useState(null);
+  const [routeInfo, setRouteInfo] = useState(null);
+  const handleMapSelect = useCallback((coordinate) => {
+    if (selectionTarget === 'pickup') setPickupCoordinate(coordinate);
+    else if (selectionTarget === 'destination') setDestinationCoordinate(coordinate);
+  }, [selectionTarget]);
+  const handleRouteInfo = useCallback((info) => setRouteInfo(info), []);
   const fare = getFare(from, to);
 
   useEffect(() => {
@@ -160,7 +169,19 @@ export default function App() {
     <Text style={styles.logo}>🚕</Text><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.subtitle}>أهلاً {profile.name}</Text>
     {profile.status === 'blocked' ? <Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text>
       : profile.role === 'driver' && profile.status === 'pending' ? <><Text style={styles.sectionTitle}>طلبك بانتظار موافقة الإدارة</Text><Text style={styles.note}>لن تستقبل طلبات الركاب قبل موافقة المدير.</Text></>
-      : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>الخريطة</Text><MapboxMap /><Text style={styles.note}>هذه معاينة أولية للخريطة. تحديد الموقع والمسار سيُضافان بالخطوة التالية.</Text><Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
+      : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>حدد موقع الانطلاق والوجهة على الخريطة</Text>
+        <View style={styles.row}>
+          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'pickup' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('pickup')}>
+            <Text style={styles.locationButtonText}>تحديد الانطلاق</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'destination' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('destination')}>
+            <Text style={styles.locationButtonText}>تحديد الوجهة</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.note}>{selectionTarget === 'pickup' ? 'اضغط على الخريطة لتحديد مكان انطلاقك.' : selectionTarget === 'destination' ? 'اضغط على الخريطة لتحديد وجهتك.' : 'تم اختيار النقطتين. يمكنك تغيير أي نقطة بالضغط على زرها.'}</Text>
+        <MapboxMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} />
+        {routeInfo && <View style={styles.fareBox}><Text style={styles.fareText}>المسافة عبر الطريق: {routeInfo.distanceKm} كم</Text><Text style={styles.info}>الوقت التقريبي: {routeInfo.durationMinutes} دقيقة</Text></View>}
+        <Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
         {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
         <Text style={styles.sectionTitle}>حدد الوجهة</Text>{['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, to === value, () => setTo(value)))}
         <View style={styles.fareBox}><Text style={styles.fareText}>الأجرة: {fare ? fare + ' دينار' : 'غير متوفرة'}</Text></View>
@@ -190,6 +211,7 @@ const styles = StyleSheet.create({
   roleButton: { flex: 1, backgroundColor: '#777', padding: 15, borderRadius: 10, alignItems: 'center' }, activeRole: { backgroundColor: '#168447' },
   mainButton: { width: '100%', backgroundColor: '#168447', padding: 16, borderRadius: 10, alignItems: 'center', marginTop: 12 }, availableButton: { backgroundColor: '#2375c9' },
   buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 17 },
+  locationButton: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', padding: 12, borderRadius: 10, alignItems: 'center' }, selectedLocationButton: { backgroundColor: '#168447' }, locationButtonText: { color: '#168447', fontWeight: 'bold', fontSize: 15 },
   areaButton: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', padding: 14, borderRadius: 10, marginBottom: 9 },
   selectedArea: { backgroundColor: '#168447', borderColor: '#168447' }, areaText: { textAlign: 'center', fontSize: 16, color: '#222' }, selectedAreaText: { color: '#fff', fontWeight: 'bold' },
   fareBox: { width: '100%', backgroundColor: '#fff3c4', padding: 18, borderRadius: 10, marginTop: 12 }, fareText: { textAlign: 'center', fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
