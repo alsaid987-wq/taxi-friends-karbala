@@ -4,11 +4,16 @@ import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import MapboxMap from './components/MapboxMap';
 
-function getFare(from, to) {
+function getFare(from, to, distanceKm) {
   if (!from || !to) return null;
-  if (from === to && from === 'مركز كربلاء') return 3000;
   const outside = ['الهندية', 'الحسينية'];
   if ((from === 'مركز كربلاء' && outside.includes(to)) || (to === 'مركز كربلاء' && outside.includes(from))) return 8000;
+  if (from === 'مركز كربلاء' && to === 'مركز كربلاء') {
+    if (!Number.isFinite(distanceKm) || distanceKm < 0) return null;
+    if (distanceKm <= 3.8) return 2000;
+    if (distanceKm < 6) return 3000;
+    return 4000;
+  }
   return null;
 }
 
@@ -42,7 +47,8 @@ export default function App() {
     setPickupCoordinate(coordinate);
     setSelectionTarget('destination');
   }, []);
-  const fare = getFare(from, to);
+  const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
+  const fare = getFare(from, to, routeDistanceKm);
 
   useEffect(() => {
     let unsubscribeProfile = null;
@@ -116,12 +122,22 @@ export default function App() {
   }
 
   async function requestRide() {
-    if (!fare) { Alert.alert('تنبيه', 'هذه التسعيرة غير متوفرة حالياً.'); return; }
+    if (!fare) {
+      Alert.alert('تنبيه', from === 'مركز كربلاء' && to === 'مركز كربلاء'
+        ? 'حدد موقع الانطلاق والوجهة على الخريطة أولاً حتى نحسب الأجرة حسب مسافة الطريق.'
+        : 'هذه التسعيرة غير متوفرة حالياً.');
+      return;
+    }
     if (activeRide) { Alert.alert('لديك طلب قائم', 'انتظر إكمال أو إلغاء طلبك الحالي أولاً.'); return; }
     try {
       setLoading(true);
       await firestore().collection('rides').add({ passengerId: profile.uid, passengerName: profile.name, passengerPhone: profile.phone,
-        from: from, to: to, fare: fare, status: 'searching', driverId: null, createdAt: firestore.FieldValue.serverTimestamp() });
+        from: from, to: to, fare: fare,
+        pickupCoordinate: pickupCoordinate || null,
+        destinationCoordinate: destinationCoordinate || null,
+        routeDistanceKm: Number.isFinite(routeDistanceKm) ? routeDistanceKm : null,
+        routeDurationMinutes: routeInfo ? routeInfo.durationMinutes : null,
+        status: 'searching', driverId: null, createdAt: firestore.FieldValue.serverTimestamp() });
       Alert.alert('تم إرسال الطلب', 'سيظهر طلبك للسائقين المعتمدين والمتاحين.');
     } catch (error) { console.log('Request ride error:', error); Alert.alert('تعذر إرسال الطلب', error.message || 'تحقق من اتصال الإنترنت.'); }
     finally { setLoading(false); }
@@ -191,7 +207,11 @@ export default function App() {
         <Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
         {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
         <Text style={styles.sectionTitle}>حدد الوجهة</Text>{['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, to === value, () => setTo(value)))}
-        <View style={styles.fareBox}><Text style={styles.fareText}>الأجرة: {fare ? fare + ' دينار' : 'غير متوفرة'}</Text></View>
+        <View style={styles.fareBox}>
+          <Text style={styles.fareText}>الأجرة: {fare ? fare.toLocaleString('en-US') + ' دينار' : 'حدد المسار لحساب الأجرة'}</Text>
+          {from === 'مركز كربلاء' && to === 'مركز كربلاء' && routeInfo && <Text style={styles.info}>التسعيرة حسب مسافة الطريق: {routeInfo.distanceKm} كم</Text>}
+          {(from === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(to)) || (to === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(from)) ? <Text style={styles.info}>أجرة الخط بين كربلاء والمنطقة: 8000 دينار</Text> : null}
+        </View>
         {activeRide ? <View style={styles.fareBox}><Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
           {activeRide.status === 'accepted' && <><Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text></>}</View>
