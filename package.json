@@ -13,7 +13,8 @@
     "@react-native-firebase/app": "25.1.0",
     "@react-native-firebase/auth": "25.1.0",
     "@react-native-firebase/firestore": "25.1.0",
-    "@rnmapbox/maps": "10.3.18"
+    "@rnmapbox/maps": "10.3.18",
+    "expo-location": "~56.0.6"
   },
   "scripts": {
     "start": "expo start",
