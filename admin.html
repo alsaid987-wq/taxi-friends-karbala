@@ -31,6 +31,20 @@
     </div>
     <div id="adminBox" class="hidden">
       <div class="top"><h2>طلبات السائقين</h2><button id="logoutBtn" class="secondary">تسجيل الخروج</button></div>
+      <section class="driver">
+        <h2>إدارة أوقات الزحام</h2>
+        <p>تُضاف الزيادة على أجرة مشاوير مركز كربلاء فقط خلال الوقت المحدد.</p>
+        <label><input id="rushEnabled" type="checkbox"> تفعيل زيادة وقت الزحام</label>
+        <label for="rushStart">بداية وقت الزحام</label>
+        <input id="rushStart" class="field" type="time">
+        <label for="rushEnd">نهاية وقت الزحام</label>
+        <input id="rushEnd" class="field" type="time">
+        <label for="rushSurcharge">مقدار الزيادة بالدينار</label>
+        <input id="rushSurcharge" class="field" type="number" min="0" step="500" value="1000">
+        <div class="row"><button id="savePricingBtn">حفظ إعدادات الأسعار</button></div>
+        <div id="pricingMessage" class="msg">جارٍ تحميل إعدادات الأسعار...</div>
+        <p>أسعار مركز كربلاء: حتى 3.8 كم = 2000، أقل من 6 كم = 3000، و6 كم فأكثر = 4000 دينار. كربلاء مع الهندية أو الحسينية = 8000 دينار.</p>
+      </section>
       <div id="message" class="msg">جارٍ تحميل السائقين...</div>
       <div id="drivers"></div>
     </div>
@@ -39,7 +53,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
   import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
-  import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+  import { getFirestore, collection, query, where, onSnapshot, doc, updateDoc, setDoc } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyCAsR8G0n8qkIMeRRAq5t_oODYEm3DjuKs",
@@ -55,6 +69,7 @@
   const db = getFirestore(app);
   const $ = id => document.getElementById(id);
   let stopDrivers = null;
+  let stopPricing = null;
 
   function showMessage(text, isError=false) {
     $("message").textContent = text;
@@ -63,6 +78,51 @@
   function escapeHtml(value) {
     return String(value ?? "—").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   }
+  function watchPricing() {
+    if (stopPricing) stopPricing();
+    stopPricing = onSnapshot(doc(db, "settings", "pricing"), snapshot => {
+      const data = snapshot.exists() ? snapshot.data() : {};
+      $("rushEnabled").checked = data.rushEnabled === true;
+      $("rushStart").value = data.rushStart || "";
+      $("rushEnd").value = data.rushEnd || "";
+      $("rushSurcharge").value = Number.isFinite(Number(data.rushSurcharge)) ? Number(data.rushSurcharge) : 1000;
+      $("pricingMessage").textContent = snapshot.exists() ? "تم تحميل إعدادات الأسعار." : "لم تُحفظ إعدادات الزحام بعد. يمكنك تحديدها ثم الحفظ.";
+      $("pricingMessage").classList.remove("error");
+    }, error => {
+      $("pricingMessage").textContent = "تعذر تحميل الأسعار: " + (error.message || error);
+      $("pricingMessage").classList.add("error");
+    });
+  }
+
+  $("savePricingBtn").addEventListener("click", async () => {
+    const rushEnabled = $("rushEnabled").checked;
+    const rushStart = $("rushStart").value;
+    const rushEnd = $("rushEnd").value;
+    const rushSurcharge = Number($("rushSurcharge").value);
+    if (rushEnabled && (!rushStart || !rushEnd || rushStart === rushEnd)) {
+      alert("حدد بداية ونهاية مختلفتين لوقت الزحام.");
+      return;
+    }
+    if (!Number.isFinite(rushSurcharge) || rushSurcharge < 0) {
+      alert("اكتب مبلغ زيادة صحيحاً.");
+      return;
+    }
+    $("savePricingBtn").disabled = true;
+    try {
+      await setDoc(doc(db, "settings", "pricing"), {
+        rushEnabled, rushStart, rushEnd, rushSurcharge,
+        updatedAt: new Date().toISOString()
+      }, {merge:true});
+      $("pricingMessage").textContent = "تم حفظ إعدادات الأسعار.";
+      $("pricingMessage").classList.remove("error");
+    } catch (e) {
+      $("pricingMessage").textContent = "تعذر حفظ الإعدادات: " + (e.message || e);
+      $("pricingMessage").classList.add("error");
+    } finally {
+      $("savePricingBtn").disabled = false;
+    }
+  });
+
   function watchDrivers() {
     if (stopDrivers) stopDrivers();
     showMessage("جارٍ تحميل السائقين...");
@@ -134,10 +194,12 @@
   onAuthStateChanged(auth, user => {
     $("loginBox").classList.toggle("hidden", !!user);
     $("adminBox").classList.toggle("hidden", !user);
-    if (user) watchDrivers();
+    if (user) { watchDrivers(); watchPricing(); }
     else {
       if (stopDrivers) stopDrivers();
+      if (stopPricing) stopPricing();
       stopDrivers = null;
+      stopPricing = null;
       $("drivers").innerHTML = "";
     }
   });
