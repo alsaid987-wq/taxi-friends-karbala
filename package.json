@@ -14,7 +14,9 @@
     "@react-native-firebase/auth": "25.1.0",
     "@react-native-firebase/firestore": "25.1.0",
     "@rnmapbox/maps": "10.3.18",
-    "expo-location": "~56.0.26"
+    "expo-location": "~56.0.26",
+    "expo-image-picker": "~56.0.25",
+    "expo-image-manipulator": "~56.0.15"
   },
   "scripts": {
     "start": "expo start",
