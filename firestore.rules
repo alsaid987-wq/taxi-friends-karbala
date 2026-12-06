@@ -154,6 +154,16 @@ service cloud.firestore {
         && request.resource.data.driverLocationUpdatedAt == request.time
       ) || (
         signedIn()
+        && myUser().role == 'passenger'
+        && resource.data.passengerId == request.auth.uid
+        && resource.data.status == 'searching'
+        && resource.data.driverId == null
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.passengerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt'])
+        && request.resource.data.cancelledAt == request.time
+      ) || (
+        signedIn()
         && myUser().role == 'driver'
         && myUser().status == 'active'
         && resource.data.status == 'accepted'
