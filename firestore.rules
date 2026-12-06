@@ -79,7 +79,9 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.resource.data.keys().hasAll([
           'passengerId', 'passengerName', 'passengerPhone', 'from',
-          'to', 'fare', 'status', 'driverId', 'createdAt'
+          'to', 'fare', 'status', 'driverId', 'createdAt',
+          'pickupCoordinate', 'destinationCoordinate', 'routeDistanceKm',
+          'routeDurationMinutes', 'baseFare', 'rushSurcharge', 'rushActive'
         ])
         && request.resource.data.keys().hasOnly([
           'passengerId', 'passengerName', 'passengerPhone', 'from',
@@ -92,7 +94,7 @@ service cloud.firestore {
         && request.resource.data.driverId == null
         && request.resource.data.from in ['مركز كربلاء', 'الهندية', 'الحسينية']
         && request.resource.data.to in ['مركز كربلاء', 'الهندية', 'الحسينية']
-        && request.resource.data.fare in [3000, 8000]
+        && request.resource.data.fare in [2000, 3000, 4000, 8000]
         && request.resource.data.createdAt == request.time;
 
       allow read: if signedIn()
@@ -120,6 +122,12 @@ service cloud.firestore {
         && request.resource.data.acceptedAt == request.time;
 
       allow delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create, update, delete: if isAdmin();
     }
 
     // Other collections remain closed until their intended access is defined.
