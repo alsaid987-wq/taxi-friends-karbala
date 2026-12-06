@@ -85,7 +85,9 @@ service cloud.firestore {
         ])
         && request.resource.data.keys().hasOnly([
           'passengerId', 'passengerName', 'passengerPhone', 'from',
-          'to', 'fare', 'status', 'driverId', 'createdAt'
+          'to', 'fare', 'status', 'driverId', 'createdAt',
+          'pickupCoordinate', 'destinationCoordinate', 'routeDistanceKm',
+          'routeDurationMinutes', 'baseFare', 'rushSurcharge', 'rushActive'
         ])
         && request.resource.data.passengerId == request.auth.uid
         && myUser().role == 'passenger'
