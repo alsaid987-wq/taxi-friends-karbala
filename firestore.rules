@@ -74,6 +74,27 @@ service cloud.firestore {
         && resource.data.status == 'active'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAvailable'])
         && request.resource.data.isAvailable is bool
+      ) || (
+        signedIn()
+        && request.auth.uid == userId
+        && resource.data.role == 'driver'
+        && resource.data.status == 'active'
+        && (!resource.data.keys().hasAny(['activeRideId']) || resource.data.activeRideId == null)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeRideId'])
+        && request.resource.data.activeRideId is string
+        && getAfter(/databases/$(database)/documents/rides/$(request.resource.data.activeRideId)).data.status == 'accepted'
+        && getAfter(/databases/$(database)/documents/rides/$(request.resource.data.activeRideId)).data.driverId == request.auth.uid
+      ) || (
+        signedIn()
+        && request.auth.uid == userId
+        && resource.data.role == 'driver'
+        && resource.data.status == 'active'
+        && resource.data.activeRideId is string
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activeRideId'])
+        && request.resource.data.activeRideId == null
+        && get(/databases/$(database)/documents/rides/$(resource.data.activeRideId)).data.status == 'accepted'
+        && get(/databases/$(database)/documents/rides/$(resource.data.activeRideId)).data.driverId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/rides/$(resource.data.activeRideId)).data.status == 'completed'
       );
 
       allow delete: if false;
@@ -133,6 +154,7 @@ service cloud.firestore {
         && request.resource.data.driverPlate == myUser().plate
         && request.resource.data.driverPhotoData == myUser().profilePhotoData
         && request.resource.data.acceptedAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeRideId == rideId
       ) || (
         signedIn()
         && myUser().role == 'driver'
@@ -173,6 +195,7 @@ service cloud.firestore {
           'status', 'completedAt'
         ])
         && request.resource.data.completedAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeRideId == null
       );
 
       allow delete: if false;
