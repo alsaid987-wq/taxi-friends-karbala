@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import * as Location from 'expo-location';
 import Mapbox, { MapView, Camera, PointAnnotation, ShapeSource, LineLayer } from '@rnmapbox/maps';
 
 const MAPBOX_ACCESS_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN;
@@ -9,9 +10,32 @@ if (MAPBOX_ACCESS_TOKEN) {
   Mapbox.setAccessToken(MAPBOX_ACCESS_TOKEN);
 }
 
-export default function MapboxMap({ selectionTarget, pickupCoordinate, destinationCoordinate, onMapSelect, onRouteInfo }) {
+export default function MapboxMap({ selectionTarget, pickupCoordinate, destinationCoordinate, onMapSelect, onRouteInfo, onCurrentLocation }) {
   const [routeCoordinates, setRouteCoordinates] = useState([]);
   const [routeMessage, setRouteMessage] = useState('');
+  const [locationMessage, setLocationMessage] = useState('');
+  const [locating, setLocating] = useState(false);
+
+  async function useCurrentLocation() {
+    try {
+      setLocating(true);
+      setLocationMessage('جارٍ تحديد موقعك...');
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) {
+        setLocationMessage('لم تسمح للتطبيق باستخدام الموقع. يمكنك تفعيل الإذن من إعدادات الهاتف.');
+        return;
+      }
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const coordinate = [position.coords.longitude, position.coords.latitude];
+      if (onCurrentLocation) onCurrentLocation(coordinate);
+      setLocationMessage('تم تحديد موقعك كنقطة انطلاق.');
+    } catch (error) {
+      setLocationMessage('تعذر تحديد الموقع. تأكد من تشغيل خدمة الموقع في الهاتف.');
+      console.log('Current location error:', error);
+    } finally {
+      setLocating(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -103,6 +127,12 @@ export default function MapboxMap({ selectionTarget, pickupCoordinate, destinati
           </PointAnnotation>
         )}
       </MapView>
+      <View style={styles.controls}>
+        <TouchableOpacity style={styles.locationButton} onPress={useCurrentLocation} disabled={locating}>
+          <Text style={styles.locationButtonText}>{locating ? 'جارٍ تحديد الموقع...' : 'استخدم موقعي الحالي كنقطة انطلاق'}</Text>
+        </TouchableOpacity>
+      </View>
+      {!!locationMessage && <View style={styles.locationMessageBox}><Text style={styles.routeMessage}>{locationMessage}</Text></View>}
       {!!routeMessage && <View style={styles.routeMessageBox}><Text style={styles.routeMessage}>{routeMessage}</Text></View>}
       {!!selectionTarget && <View style={styles.hintBox}><Text style={styles.hintText}>{selectionTarget === 'pickup' ? 'انقر على الخريطة لوضع نقطة الانطلاق' : 'انقر على الخريطة لوضع الوجهة'}</Text></View>}
     </View>
@@ -117,6 +147,10 @@ const styles = StyleSheet.create({
   pickupMarker: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#168447', borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   destinationMarker: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#e0a600', borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   markerText: { color: '#fff', fontSize: 15, fontWeight: 'bold' },
+  controls: { position: 'absolute', bottom: 10, left: 10, right: 10 },
+  locationButton: { backgroundColor: '#168447', borderRadius: 9, padding: 11, alignItems: 'center' },
+  locationButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  locationMessageBox: { position: 'absolute', bottom: 58, left: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 8, padding: 8 },
   hintBox: { position: 'absolute', top: 10, left: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 8, padding: 8 },
   hintText: { textAlign: 'center', color: '#234', fontWeight: 'bold' },
   routeMessageBox: { position: 'absolute', bottom: 10, left: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 8, padding: 8 },
