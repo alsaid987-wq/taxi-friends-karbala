@@ -105,8 +105,9 @@ service cloud.firestore {
           || isApprovedAvailableDriver()
         );
 
-      // Only one approved, available driver can claim a searching ride.
-      allow update: if signedIn()
+      // A driver may accept a searching ride, or update only their live location on their accepted ride.
+      allow update: if (
+        signedIn()
         && resource.data.status == 'searching'
         && request.resource.data.status == 'accepted'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -121,7 +122,27 @@ service cloud.firestore {
         && request.resource.data.driverCarModel == myUser().carModel
         && request.resource.data.driverCarColor == myUser().carColor
         && request.resource.data.driverPlate == myUser().plate
-        && request.resource.data.acceptedAt == request.time;
+        && request.resource.data.acceptedAt == request.time
+      ) || (
+        signedIn()
+        && myUser().role == 'driver'
+        && myUser().status == 'active'
+        && resource.data.status == 'accepted'
+        && resource.data.driverId == request.auth.uid
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.driverId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'driverLocation', 'driverLocationUpdatedAt'
+        ])
+        && request.resource.data.driverLocation is map
+        && request.resource.data.driverLocation.latitude is number
+        && request.resource.data.driverLocation.longitude is number
+        && request.resource.data.driverLocation.latitude >= -90
+        && request.resource.data.driverLocation.latitude <= 90
+        && request.resource.data.driverLocation.longitude >= -180
+        && request.resource.data.driverLocation.longitude <= 180
+        && request.resource.data.driverLocationUpdatedAt == request.time
+      );
 
       allow delete: if false;
     }
