@@ -198,14 +198,78 @@
             <button data-action="active" ${status === "active" ? "disabled" : ""}>${status === "active" ? "تم اعتماد السائق" : "اعتماد السائق"}</button>
             <button class="danger" data-action="blocked" ${status === "blocked" ? "disabled" : ""}>حظر السائق</button>
           </div>`;
-        if (typeof d.profilePhotoData === "string" && d.profilePhotoData.startsWith("data:image/jpeg;base64,") && d.profilePhotoData.length <= 700000) {
+        if (typeof d.profilePhotoData === "string" && d.profilePhotoData.startsWith("data:image/") && d.profilePhotoData.length <= 700000) {
           const photo = document.createElement("img");
           photo.className = "driver-photo";
           photo.src = d.profilePhotoData;
           photo.alt = "الصورة الشخصية للسائق";
           card.insertBefore(photo, card.querySelector(".details"));
+        } else {
+          const noPhoto = document.createElement("p");
+          noPhoto.textContent = "لا توجد صورة شخصية محفوظة لهذا السائق.";
+          card.insertBefore(noPhoto, card.querySelector(".details"));
         }
-        card.querySelectorAll("button").forEach(btn => {
+        const photoButton = document.createElement("button");
+        photoButton.className = "secondary";
+        photoButton.textContent = "تحديث صورة السائق";
+        photoButton.type = "button";
+        const photoInput = document.createElement("input");
+        photoInput.type = "file";
+        photoInput.accept = "image/*";
+        photoInput.hidden = true;
+        card.appendChild(photoInput);
+        card.querySelector(".row").prepend(photoButton);
+        photoButton.addEventListener("click", () => photoInput.click());
+        photoInput.addEventListener("change", async () => {
+          const file = photoInput.files && photoInput.files[0];
+          if (!file) return;
+          if (!file.type.startsWith("image/")) {
+            alert("اختَر ملف صورة صالحاً.");
+            photoInput.value = "";
+            return;
+          }
+          photoButton.disabled = true;
+          photoButton.textContent = "جارٍ تجهيز الصورة...";
+          try {
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = () => reject(new Error("تعذرت قراءة الصورة."));
+              reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => reject(new Error("الصورة غير صالحة."));
+                img.onload = () => {
+                  const scale = Math.min(1, 640 / Math.max(img.width, img.height));
+                  const canvas = document.createElement("canvas");
+                  canvas.width = Math.max(1, Math.round(img.width * scale));
+                  canvas.height = Math.max(1, Math.round(img.height * scale));
+                  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                  let quality = 0.82;
+                  let output = canvas.toDataURL("image/jpeg", quality);
+                  while (output.length > 650000 && quality > 0.4) {
+                    quality -= 0.08;
+                    output = canvas.toDataURL("image/jpeg", quality);
+                  }
+                  if (output.length > 700000) {
+                    reject(new Error("حجم الصورة كبير. اختَر صورة أصغر."));
+                    return;
+                  }
+                  resolve(output);
+                };
+                img.src = reader.result;
+              };
+              reader.readAsDataURL(file);
+            });
+            await updateDoc(doc(db, "users", d.id), {profilePhotoData: dataUrl});
+            showMessage("تم تحديث صورة السائق بنجاح.");
+          } catch (e) {
+            showMessage("تعذر تحديث الصورة: " + (e.message || e), true);
+          } finally {
+            photoButton.disabled = false;
+            photoButton.textContent = "تحديث صورة السائق";
+            photoInput.value = "";
+          }
+        });
+        card.querySelectorAll('button[data-action="active"], button[data-action="blocked"]').forEach(btn => {
           btn.addEventListener("click", async () => {
             btn.disabled = true;
             try {
