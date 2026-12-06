@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "taxi-friends-karbala",
@@ -25,7 +24,13 @@
     },
     "plugins": [
       "@react-native-firebase/app",
-      "@react-native-firebase/auth"
+      "@react-native-firebase/auth",
+      [
+        "@rnmapbox/maps",
+        {
+          "RNMapboxMapsVersion": "11.33.0"
+        }
+      ]
     ],
     "extra": {
       "eas": {
