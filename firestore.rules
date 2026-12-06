@@ -103,6 +103,11 @@ service cloud.firestore {
         && (
           resource.data.passengerId == request.auth.uid
           || isApprovedAvailableDriver()
+          || (
+            resource.data.driverId == request.auth.uid
+            && myUser().role == 'driver'
+            && myUser().status == 'active'
+          )
         );
 
       // A driver may accept a searching ride, or update only their live location on their accepted ride.
