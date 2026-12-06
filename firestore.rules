@@ -28,11 +28,11 @@ service cloud.firestore {
         && request.resource.data.uid == userId
         && request.resource.data.keys().hasAll([
           'uid', 'role', 'name', 'phone', 'car', 'carModel',
-          'carColor', 'plate', 'status', 'isAvailable', 'createdAt'
+          'carColor', 'plate', 'profilePhotoData', 'status', 'isAvailable', 'createdAt'
         ])
         && request.resource.data.keys().hasOnly([
           'uid', 'role', 'name', 'phone', 'car', 'carModel',
-          'carColor', 'plate', 'status', 'isAvailable', 'createdAt'
+          'carColor', 'plate', 'profilePhotoData', 'status', 'isAvailable', 'createdAt'
         ])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
@@ -42,14 +42,18 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && (
           (request.resource.data.role == 'passenger'
-            && request.resource.data.status == 'active')
+            && request.resource.data.status == 'active'
+            && request.resource.data.profilePhotoData == '')
           ||
           (request.resource.data.role == 'driver'
             && request.resource.data.status == 'pending'
             && request.resource.data.car is string
             && request.resource.data.carModel is string
             && request.resource.data.carColor is string
-            && request.resource.data.plate is string)
+            && request.resource.data.plate is string
+            && request.resource.data.profilePhotoData is string
+            && request.resource.data.profilePhotoData.size() > 0
+            && request.resource.data.profilePhotoData.size() <= 700000)
         );
 
       allow get: if signedIn()
@@ -117,7 +121,7 @@ service cloud.firestore {
         && request.resource.data.status == 'accepted'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'driverId', 'driverName', 'driverPhone', 'driverCar',
-          'driverCarModel', 'driverCarColor', 'driverPlate', 'acceptedAt'
+          'driverCarModel', 'driverCarColor', 'driverPlate', 'driverPhotoData', 'acceptedAt'
         ])
         && isApprovedAvailableDriver()
         && request.resource.data.driverId == request.auth.uid
@@ -127,6 +131,7 @@ service cloud.firestore {
         && request.resource.data.driverCarModel == myUser().carModel
         && request.resource.data.driverCarColor == myUser().carColor
         && request.resource.data.driverPlate == myUser().plate
+        && request.resource.data.driverPhotoData == myUser().profilePhotoData
         && request.resource.data.acceptedAt == request.time
       ) || (
         signedIn()
