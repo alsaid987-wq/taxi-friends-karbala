@@ -10,7 +10,7 @@ if (MAPBOX_ACCESS_TOKEN) {
   Mapbox.setAccessToken(MAPBOX_ACCESS_TOKEN);
 }
 
-export default function MapboxMap({ selectionTarget, pickupCoordinate, destinationCoordinate, onMapSelect, onRouteInfo, onCurrentLocation }) {
+export default function MapboxMap({ selectionTarget, pickupCoordinate, destinationCoordinate, driverCoordinate, onMapSelect, onRouteInfo, onCurrentLocation }) {
   const [routeCoordinates, setRouteCoordinates] = useState([]);
   const [routeMessage, setRouteMessage] = useState('');
   const [locationMessage, setLocationMessage] = useState('');
@@ -108,7 +108,7 @@ export default function MapboxMap({ selectionTarget, pickupCoordinate, destinati
     <View style={styles.container}>
       <MapView style={styles.map} styleURL={Mapbox.StyleURL.Street} onPress={handleMapPress}>
         <Camera
-          centerCoordinate={pickupCoordinate || destinationCoordinate || KARBALA_CENTER}
+          centerCoordinate={driverCoordinate || pickupCoordinate || destinationCoordinate || KARBALA_CENTER}
           zoomLevel={pickupCoordinate || destinationCoordinate ? 14 : 12}
         />
         {routeShape && (
@@ -124,6 +124,11 @@ export default function MapboxMap({ selectionTarget, pickupCoordinate, destinati
         {destinationCoordinate && (
           <PointAnnotation id="taxi-destination" coordinate={destinationCoordinate}>
             <View style={styles.destinationMarker}><Text style={styles.markerText}>و</Text></View>
+          </PointAnnotation>
+        )}
+        {driverCoordinate && (
+          <PointAnnotation id="taxi-driver" coordinate={driverCoordinate}>
+            <View style={styles.driverMarker}><Text style={styles.markerText}>س</Text></View>
           </PointAnnotation>
         )}
       </MapView>
@@ -146,6 +151,7 @@ const styles = StyleSheet.create({
   message: { color: '#315b42', fontSize: 15, textAlign: 'center', lineHeight: 24 },
   pickupMarker: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#168447', borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   destinationMarker: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#e0a600', borderWidth: 2, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
+  driverMarker: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#2375c9', borderWidth: 3, borderColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   markerText: { color: '#fff', fontSize: 15, fontWeight: 'bold' },
   controls: { position: 'absolute', bottom: 10, left: 10, right: 10 },
   locationButton: { backgroundColor: '#168447', borderRadius: 9, padding: 11, alignItems: 'center' },
