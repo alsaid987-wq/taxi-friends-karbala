@@ -70,15 +70,18 @@ service cloud.firestore {
             request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
             && request.resource.data.status in ['active', 'blocked']
           )
-          ||
-          (
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profilePhotoData'])
-            && request.resource.data.profilePhotoData is string
-            && request.resource.data.profilePhotoData.size() > 0
-            && request.resource.data.profilePhotoData.size() <= 700000
-            && request.resource.data.profilePhotoData.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
-          )
+
         )
+      ) || (
+        signedIn()
+        && request.auth.uid == userId
+        && resource.data.role == 'driver'
+        && resource.data.status in ['pending', 'active']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['profilePhotoData'])
+        && request.resource.data.profilePhotoData is string
+        && request.resource.data.profilePhotoData.size() > 0
+        && request.resource.data.profilePhotoData.size() <= 700000
+        && request.resource.data.profilePhotoData.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')
       ) || (
         signedIn()
         && request.auth.uid == userId
