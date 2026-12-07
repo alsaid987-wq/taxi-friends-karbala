@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert,
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import * as Location from 'expo-location';
-import MapboxMap from './components/MapboxMap';
+import OpenStreetMapMap from './components/OpenStreetMap';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 
@@ -452,7 +452,7 @@ export default function App() {
           </TouchableOpacity>
         </View>
         <Text style={styles.note}>{selectionTarget === 'pickup' ? 'اضغط على الخريطة لتحديد مكان انطلاقك.' : selectionTarget === 'destination' ? 'اضغط على الخريطة لتحديد وجهتك.' : 'تم اختيار النقطتين. يمكنك تغيير أي نقطة بالضغط على زرها.'}</Text>
-        <MapboxMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
+        <OpenStreetMapMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
         {routeInfo && <View style={styles.fareBox}><Text style={styles.fareText}>المسافة عبر الطريق: {routeInfo.distanceKm} كم</Text><Text style={styles.info}>الوقت التقريبي: {routeInfo.durationMinutes} دقيقة</Text></View>}
         <Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
         {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
