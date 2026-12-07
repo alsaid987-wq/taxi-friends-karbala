@@ -10,7 +10,6 @@
     "@expo/vector-icons": "^15.0.2",
     "react-native-paper": "4.9.2",
     "firebase": "^12.6.0",
-    "expo-dev-client": "~56.0.28",
     "@react-native-firebase/app": "25.1.0",
     "@react-native-firebase/auth": "25.1.0",
     "@react-native-firebase/firestore": "25.1.0",
