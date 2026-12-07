@@ -32,6 +32,11 @@ jobs:
       - name: Generate Android project
         run: npx expo prebuild --platform android --non-interactive
 
+      - name: Diagnose Expo modules
+        run: |
+          npx expo-modules-autolinking resolve --platform android > expo-modules.json
+          node -e "const fs=require('fs'); const raw=fs.readFileSync('expo-modules.json','utf8'); const x=JSON.parse(raw); const mods=Array.isArray(x)?x:x.modules; console.log('Expo modules count:', mods?.length); console.log('Module at index 10:', JSON.stringify(mods?.[10], null, 2));"
+
       - name: Build debug APK
         working-directory: android
         run: ./gradlew assembleDebug
