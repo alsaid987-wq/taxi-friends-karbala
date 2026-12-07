@@ -30,12 +30,10 @@ jobs:
         run: npm install
 
       - name: Generate Android project
-        run: npx expo prebuild --platform android --non-interactive
+        run: CI=1 npx expo prebuild --platform android
 
       - name: Diagnose Expo modules
-        run: |
-          npx expo-modules-autolinking resolve --platform android > expo-modules.json
-          node -e "const fs=require('fs'); const raw=fs.readFileSync('expo-modules.json','utf8'); const clean=raw.replace(/\\x1B\\[[0-?]*[ -/]*[@-~]/g,''); const x=Function('return ('+clean+')')(); console.log('Top-level keys:', Object.keys(x)); const mods=Array.isArray(x)?x:(x.modules||x.nativeModules||[]); console.log('Expo modules count:', mods.length); console.log('Module at index 10:', JSON.stringify(mods[10], null, 2));"
+        run: npx expo-modules-autolinking resolve --platform android
 
       - name: Build debug APK
         working-directory: android
