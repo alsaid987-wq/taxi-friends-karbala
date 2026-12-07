@@ -55,7 +55,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
         const end = destinationCoordinate.join(',');
         const url = 'https://router.project-osrm.org/route/v1/driving/' + start + ';' + end +
           '?overview=full&geometries=geojson';
-        const response = await fetch(url);
+        const response = await fetch(url, { headers: { 'User-Agent': 'FriendsTaxiKarbala/1.0' } });
         if (!response.ok) throw new Error('OSRM request failed: ' + response.status);
         const data = await response.json();
         const route = data.routes && data.routes[0];
