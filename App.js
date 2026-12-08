@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, backgroundColor: '#f5f7f5', alignItems: 'center', padding: 22, paddingTop: 55 },
   blockedScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#f5f7f5' },
   mapScreen: { flex: 1, width: '100%', backgroundColor: '#e6eee8' },
-  mapTopPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 5, zIndex: 10 },
+  mapTopPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 20, zIndex: 20 },
   mapActionsRow: { width: '100%', flexDirection: 'row', gap: 8, marginBottom: 5 },
   mapActionButton: { flex: 1, backgroundColor: '#168447', padding: 10, borderRadius: 9, alignItems: 'center' },
   mapCancelButton: { backgroundColor: '#8b35c9' },
