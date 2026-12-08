@@ -117,9 +117,10 @@ export default function App() {
   }
   const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
   const baseFare = getFare(routeDistanceKm);
-  const rushActive = false;
-  const rushSurcharge = 0;
-  const fare = baseFare;
+  const rushActive = pricingSettings.rushEnabled && isRushTimeActive(pricingSettings);
+  const configuredRushSurcharge = Number(pricingSettings.rushSurcharge);
+  const rushSurcharge = rushActive && Number.isFinite(configuredRushSurcharge) ? Math.max(0, configuredRushSurcharge) : 0;
+  const fare = baseFare === null ? null : baseFare + rushSurcharge;
 
   useEffect(() => {
     let unsubscribeProfile = null;
@@ -330,6 +331,8 @@ export default function App() {
         routeDistanceKm: Number.isFinite(routeDistanceKm) ? routeDistanceKm : null,
         routeDurationMinutes: routeInfo ? routeInfo.durationMinutes : null,
         baseFare: baseFare,
+        rushSurcharge: rushSurcharge,
+        rushActive: rushActive,
         status: 'searching', driverId: null, createdAt: firestore.FieldValue.serverTimestamp() });
       Alert.alert('تم إرسال الطلب', 'سيظهر طلبك للسائقين المعتمدين والمتاحين.');
     } catch (error) { console.log('Request ride error:', error); Alert.alert('تعذر إرسال الطلب', error.message || 'تحقق من اتصال الإنترنت.'); }
