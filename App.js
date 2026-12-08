@@ -11,7 +11,9 @@ function getFare(distanceKm) {
   if (!Number.isFinite(distanceKm) || distanceKm < 0) return null;
   if (distanceKm <= 3.8) return 2000;
   if (distanceKm < 6) return 3000;
-  return 4000;
+  if (distanceKm < 7) return 4000;
+  if (distanceKm <= 9) return 5000;
+  return 8000;
 }
 
 function isRushTimeActive(settings, date = new Date()) {
