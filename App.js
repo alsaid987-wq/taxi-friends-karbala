@@ -522,8 +522,8 @@ export default function App() {
             <Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
           </>}
-          {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
-        </View> : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading || fare === null}>
+          {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
+        </View> : <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton]} onPress={requestRide} disabled={loading || fare === null}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب التكسي</Text>}
           </TouchableOpacity>}
       </View> : null}
@@ -566,18 +566,19 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, backgroundColor: '#f5f7f5', alignItems: 'center', padding: 22, paddingTop: 55 },
   blockedScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#f5f7f5' },
   mapScreen: { flex: 1, width: '100%', backgroundColor: '#e6eee8' },
-  mapTopPanel: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 20, zIndex: 20 },
-  mapActionsRow: { width: '100%', flexDirection: 'row', gap: 8, marginBottom: 5 },
-  mapActionButton: { flex: 1, backgroundColor: '#168447', padding: 10, borderRadius: 9, alignItems: 'center' },
+  mapTopPanel: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 9, elevation: 20, zIndex: 20 },
+  mapActionsRow: { width: '100%', flexDirection: 'row', gap: 6, marginBottom: 4 },
+  mapActionButton: { flex: 1, backgroundColor: '#168447', paddingVertical: 7, paddingHorizontal: 6, borderRadius: 8, alignItems: 'center' },
   mapCancelButton: { backgroundColor: '#8b35c9' },
-  mapActionText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
+  mapActionText: { color: '#fff', fontWeight: 'bold', fontSize: 12 },
   mapTitle: { textAlign: 'center', fontSize: 22, fontWeight: 'bold', color: '#168447' },
   mapSubtitle: { textAlign: 'center', color: '#444', marginTop: 4, marginBottom: 8 },
-  searchInput: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, fontSize: 15 },
-  searchButton: { backgroundColor: '#168447', borderRadius: 9, padding: 9, alignItems: 'center', marginTop: 7 },
-  mapHint: { textAlign: 'center', color: '#555', fontSize: 13, marginTop: 8 },
-  mapBottomPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 14, padding: 14, elevation: 24, maxHeight: '45%', zIndex: 30 },
-  logo: { fontSize: 55, marginBottom: 8 }, title: { fontSize: 29, fontWeight: 'bold', color: '#168447', marginBottom: 5 },
+  searchInput: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 7, fontSize: 14 },
+  searchButton: { backgroundColor: '#168447', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10, alignItems: 'center', marginTop: 5 },
+  mapHint: { textAlign: 'center', color: '#555', fontSize: 12, marginTop: 5 },
+  mapBottomPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 10, elevation: 24, maxHeight: '45%', zIndex: 30 },
+  mapRequestButton: { paddingVertical: 10, marginTop: 7, borderRadius: 8 },
+   logo: { fontSize: 55, marginBottom: 8 }, title: { fontSize: 29, fontWeight: 'bold', color: '#168447', marginBottom: 5 },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 28 },
   sectionTitle: { width: '100%', textAlign: 'right', fontSize: 18, fontWeight: 'bold', color: '#222', marginTop: 15, marginBottom: 12 },
   inputLabel: { width: '100%', textAlign: 'right', color: '#222', fontSize: 15, fontWeight: 'bold', marginBottom: 6, marginTop: 4 },
