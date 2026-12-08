@@ -202,13 +202,6 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
         onMessage={handleWebViewMessage}
         onError={() => setRouteMessage('تعذر تحميل الخريطة. تحقق من اتصال الإنترنت.')}
       />
-      {selectionTarget === 'destination' && pickupCoordinate && !destinationCoordinate ? (
-        <View style={styles.confirmDestinationWrap}>
-          <TouchableOpacity style={styles.confirmDestinationButton} onPress={() => webViewRef.current && webViewRef.current.injectJavaScript('window.confirmFloatingPin(); true;')}>
-            <Text style={styles.locationButtonText}>تثبيت نقطة الوصول هنا</Text>
-          </TouchableOpacity>
-        </View>
-      ) : null}
       {!!locationMessage && <View style={styles.locationMessageBox}><Text style={styles.routeMessage}>{locationMessage}</Text></View>}
       {!!routeMessage && <View style={styles.routeMessageBox}><Text style={styles.routeMessage}>{routeMessage}</Text></View>}
 
@@ -221,8 +214,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, width: '100%', height: '100%', backgroundColor: '#e6eee8' },
   map: { flex: 1, backgroundColor: '#e6eee8' },
   controls: { position: 'absolute', bottom: 28, left: 10, right: 10 },
-  confirmDestinationWrap: { position: 'absolute', bottom: '44%', left: 10, right: 10, zIndex: 20 },
-  confirmDestinationButton: { backgroundColor: '#8b35c9', borderRadius: 10, padding: 13, alignItems: 'center', elevation: 5 },
   locationButton: { backgroundColor: '#168447', borderRadius: 9, padding: 11, alignItems: 'center' },
   locationButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   locationMessageBox: { position: 'absolute', bottom: 76, left: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 8, padding: 8 },
