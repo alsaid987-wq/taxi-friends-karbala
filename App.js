@@ -56,6 +56,7 @@ export default function App() {
   const [driverActiveRide, setDriverActiveRide] = useState(null);
   const [driverLocationStatus, setDriverLocationStatus] = useState('');
   const [selectionTarget, setSelectionTarget] = useState('pickup');
+  const [showPassengerMap, setShowPassengerMap] = useState(true);
   const [pickupCoordinate, setPickupCoordinate] = useState(null);
   const [destinationCoordinate, setDestinationCoordinate] = useState(null);
   const [routeInfo, setRouteInfo] = useState(null);
@@ -80,6 +81,12 @@ export default function App() {
     }
   }, [selectionTarget]);
   const handleRouteInfo = useCallback((info) => setRouteInfo(info), []);
+  const cancelLocationSelection = useCallback(() => {
+    setPickupCoordinate(null);
+    setDestinationCoordinate(null);
+    setRouteInfo(null);
+    setSelectionTarget('pickup');
+  }, []);
   const handleCurrentLocation = useCallback((coordinate) => {
     // GPS recenters the map only; the passenger must confirm the pickup with the floating pin.
     setMapCenterCoordinate(coordinate);
@@ -456,12 +463,35 @@ export default function App() {
     return <View style={styles.blockedScreen}><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text></View>;
   }
 
+  if (profile.role === 'passenger' && !showPassengerMap) {
+    return <ScrollView contentContainerStyle={styles.container}>
+      <Text style={styles.logo}>🚕</Text>
+      <Text style={styles.title}>تكسي الأصدقاء</Text>
+      <Text style={styles.subtitle}>أهلاً {profile.name}</Text>
+      <Text style={styles.sectionTitle}>حساب الراكب</Text>
+      <Text style={styles.info}>الاسم: {profile.name}</Text>
+      <Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
+      {activeRide ? <Text style={styles.note}>لديك طلب تكسي قائم حالياً.</Text> : null}
+      <TouchableOpacity style={styles.mainButton} onPress={() => setShowPassengerMap(true)}>
+        <Text style={styles.buttonText}>{activeRide ? 'العودة إلى الخريطة' : 'اختيار مشوار على الخريطة'}</Text>
+      </TouchableOpacity>
+    </ScrollView>;
+  }
+
   if (profile.role === 'passenger') {
     return <View style={styles.mapScreen}>
       <OpenStreetMapMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} mapCenterCoordinate={mapCenterCoordinate}
         driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
         onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
       <View style={styles.mapTopPanel}>
+        <View style={styles.mapActionsRow}>
+          <TouchableOpacity style={styles.mapActionButton} onPress={() => setShowPassengerMap(false)}>
+            <Text style={styles.mapActionText}>حسابي</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.mapActionButton, styles.mapCancelButton]} onPress={cancelLocationSelection} disabled={!pickupCoordinate && !destinationCoordinate}>
+            <Text style={styles.mapActionText}>تراجع / إلغاء</Text>
+          </TouchableOpacity>
+        </View>
         <TextInput
           style={styles.searchInput}
           value={locationSearch}
@@ -534,6 +564,10 @@ const styles = StyleSheet.create({
   blockedScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#f5f7f5' },
   mapScreen: { flex: 1, width: '100%', backgroundColor: '#e6eee8' },
   mapTopPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 5, zIndex: 10 },
+  mapActionsRow: { width: '100%', flexDirection: 'row', gap: 8, marginBottom: 5 },
+  mapActionButton: { flex: 1, backgroundColor: '#168447', padding: 10, borderRadius: 9, alignItems: 'center' },
+  mapCancelButton: { backgroundColor: '#8b35c9' },
+  mapActionText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   mapTitle: { textAlign: 'center', fontSize: 22, fontWeight: 'bold', color: '#168447' },
   mapSubtitle: { textAlign: 'center', color: '#444', marginTop: 4, marginBottom: 8 },
   searchInput: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, fontSize: 15 },
