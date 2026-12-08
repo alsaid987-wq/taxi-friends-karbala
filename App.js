@@ -193,7 +193,7 @@ export default function App() {
     }
     const unsubscribe = firestore().collection('rides').where('status', '==', 'searching').limit(20)
       .onSnapshot(snapshot => setAvailableRides(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
-        error => { console.log('Driver rides listener:', error); Alert.alert('تنبيه', 'تعذر تحميل الطلبات حالياً.'); });
+        error => { console.log('Driver rides listener:', error); Alert.alert('خطأ في تحميل الطلبات', (error.code ? error.code + '\n' : '') + (error.message || 'تحقق من اتصال الإنترنت وقواعد Firestore.')); });
     return unsubscribe;
   }, [profile && profile.uid, profile && profile.role, profile && profile.status, profile && profile.isAvailable, driverActiveRide && driverActiveRide.id]);
 
