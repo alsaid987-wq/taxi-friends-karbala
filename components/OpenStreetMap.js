@@ -12,17 +12,23 @@ const MAP_HTML = [
   '<style>html,body,#map{height:100%;width:100%;margin:0;padding:0;background:#e6eee8}.leaflet-container{font-family:Arial,sans-serif}',
   '.taxi-pin-wrap{background:transparent;border:0}.taxi-pin{width:28px;height:28px;border:3px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;color:white;font-weight:bold;font-size:13px;box-shadow:0 2px 6px #555}.taxi-pin span{transform:rotate(45deg)}',
   '.pickup{background:#168447}.destination{background:#e0a600}.driver{background:#2375c9;width:32px;height:32px}',
+  '#floatingPin{display:none;position:absolute;z-index:1000;left:50%;top:50%;transform:translate(-50%,-100%);pointer-events:none;width:34px;height:42px}',
+  '#floatingPin .taxi-pin{width:30px;height:30px;background:#8b35c9;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:bold;box-shadow:0 2px 7px #555}',
+  '#floatingPin .taxi-pin span{transform:rotate(45deg)}',
   '.leaflet-control-attribution{font-size:10px}</style></head><body><div id="map"></div>',
   '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>',
   'var map=L.map("map",{zoomControl:true}).setView([32.616,44.024],12);',
   'L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap contributors"}).addTo(map);',
+  'var floatingPin=document.createElement("div");floatingPin.id="floatingPin";floatingPin.innerHTML="<div class=\\"taxi-pin\\"><span>و</span></div>";document.getElementById("map").appendChild(floatingPin);',
+  'window.currentSelectionTarget="pickup";',
   'var pickupMarker=null,destinationMarker=null,driverMarker=null,routeLine=null;',
   'function markerIcon(label,kind){return L.divIcon({className:"taxi-pin-wrap",html:"<div class=\\"taxi-pin "+kind+"\\"><span>"+label+"</span></div>",iconSize:[34,42],iconAnchor:[17,40]});}',
   'function setMarker(oldMarker,coordinate,label,kind){if(oldMarker){map.removeLayer(oldMarker);oldMarker=null;}if(coordinate&&coordinate.length>=2){oldMarker=L.marker([coordinate[1],coordinate[0]],{icon:markerIcon(label,kind)}).addTo(map);}return oldMarker;}',
-  'window.setTaxiMapData=function(data){pickupMarker=setMarker(pickupMarker,data.pickupCoordinate,"ب","pickup");destinationMarker=setMarker(destinationMarker,data.destinationCoordinate,"و","destination");driverMarker=setMarker(driverMarker,data.driverCoordinate,"س","driver");',
+  'window.setTaxiMapData=function(data){window.currentSelectionTarget=data.selectionTarget||null;floatingPin.style.display=(window.currentSelectionTarget==="destination"&&data.pickupCoordinate&&!data.destinationCoordinate)?"block":"none";pickupMarker=setMarker(pickupMarker,data.pickupCoordinate,"ب","pickup");destinationMarker=setMarker(destinationMarker,data.destinationCoordinate,"و","destination");driverMarker=setMarker(driverMarker,data.driverCoordinate,"س","driver");',
   'if(routeLine){map.removeLayer(routeLine);routeLine=null;}if(data.routeCoordinates&&data.routeCoordinates.length>1){routeLine=L.polyline(data.routeCoordinates.map(function(c){return [c[1],c[0]];}),{color:"#168447",weight:5,lineCap:"round"}).addTo(map);}',
   'map.invalidateSize();};',
-  'map.on("click",function(event){if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:"mapPress",coordinate:[event.latlng.lng,event.latlng.lat]}));}});',
+  'map.on("click",function(event){if(window.currentSelectionTarget==="pickup"&&window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:"mapPress",coordinate:[event.latlng.lng,event.latlng.lat]}));}});',
+  'window.confirmFloatingPin=function(){var center=map.getCenter();if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:"confirmCenter",coordinate:[center.lng,center.lat]}));}};',
   'if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:"ready"}));}',
   '</script></body></html>'
 ].join('');
@@ -98,10 +104,11 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
       pickupCoordinate,
       destinationCoordinate,
       driverCoordinate,
-      routeCoordinates
+      routeCoordinates,
+      selectionTarget
     });
     webViewRef.current.injectJavaScript('window.setTaxiMapData(' + payload + '); true;');
-  }, [webReady, pickupCoordinate, destinationCoordinate, driverCoordinate, routeCoordinates]);
+  }, [webReady, pickupCoordinate, destinationCoordinate, driverCoordinate, routeCoordinates, selectionTarget]);
 
   async function useCurrentLocation() {
     try {
@@ -128,7 +135,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
     try {
       const message = JSON.parse(event.nativeEvent.data);
       if (message.type === 'ready') setWebReady(true);
-      if (message.type === 'mapPress' && Array.isArray(message.coordinate) && onMapSelect) {
+      if ((message.type === 'mapPress' || message.type === 'confirmCenter') && Array.isArray(message.coordinate) && onMapSelect) {
         onMapSelect(message.coordinate);
       }
     } catch (error) {
@@ -148,11 +155,19 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
         onMessage={handleWebViewMessage}
         onError={() => setRouteMessage('تعذر تحميل الخريطة. تحقق من اتصال الإنترنت.')}
       />
-      <View style={styles.controls}>
-        <TouchableOpacity style={styles.locationButton} onPress={useCurrentLocation} disabled={locating}>
-          <Text style={styles.locationButtonText}>{locating ? 'جارٍ تحديد الموقع...' : 'استخدم موقعي الحالي كنقطة انطلاق'}</Text>
-        </TouchableOpacity>
-      </View>
+      {selectionTarget === 'destination' && pickupCoordinate && !destinationCoordinate ? (
+        <View style={styles.confirmDestinationWrap}>
+          <TouchableOpacity style={styles.confirmDestinationButton} onPress={() => webViewRef.current && webViewRef.current.injectJavaScript('window.confirmFloatingPin(); true;')}>
+            <Text style={styles.locationButtonText}>تثبيت نقطة الوصول هنا</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <View style={styles.controls}>
+          <TouchableOpacity style={styles.locationButton} onPress={useCurrentLocation} disabled={locating}>
+            <Text style={styles.locationButtonText}>{locating ? 'جارٍ تحديد الموقع...' : 'استخدم موقعي الحالي كنقطة انطلاق'}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
       {!!locationMessage && <View style={styles.locationMessageBox}><Text style={styles.routeMessage}>{locationMessage}</Text></View>}
       {!!routeMessage && <View style={styles.routeMessageBox}><Text style={styles.routeMessage}>{routeMessage}</Text></View>}
       {!!selectionTarget && <View style={styles.hintBox}><Text style={styles.hintText}>{selectionTarget === 'pickup' ? 'انقر على الخريطة لوضع نقطة الانطلاق' : 'انقر على الخريطة لوضع الوجهة'}</Text></View>}
@@ -165,6 +180,8 @@ const styles = StyleSheet.create({
   container: { flex: 1, width: '100%', height: '100%', backgroundColor: '#e6eee8' },
   map: { flex: 1, backgroundColor: '#e6eee8' },
   controls: { position: 'absolute', bottom: 28, left: 10, right: 10 },
+  confirmDestinationWrap: { position: 'absolute', bottom: 28, left: 10, right: 10 },
+  confirmDestinationButton: { backgroundColor: '#8b35c9', borderRadius: 10, padding: 13, alignItems: 'center', elevation: 5 },
   locationButton: { backgroundColor: '#168447', borderRadius: 9, padding: 11, alignItems: 'center' },
   locationButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 14 },
   locationMessageBox: { position: 'absolute', bottom: 76, left: 10, right: 10, backgroundColor: 'rgba(255,255,255,0.94)', borderRadius: 8, padding: 8 },
