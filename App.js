@@ -7,17 +7,13 @@ import OpenStreetMapMap from './components/OpenStreetMap';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 
-function getFare(from, to, distanceKm) {
-  if (!from || !to) return null;
-  const outside = ['الهندية', 'الحسينية'];
-  if ((from === 'مركز كربلاء' && outside.includes(to)) || (to === 'مركز كربلاء' && outside.includes(from))) return 8000;
-  if (from === 'مركز كربلاء' && to === 'مركز كربلاء') {
-    if (!Number.isFinite(distanceKm) || distanceKm < 0) return null;
-    if (distanceKm <= 3.8) return 2000;
-    if (distanceKm < 6) return 3000;
-    return 4000;
-  }
-  return null;
+function getFare(distanceKm) {
+  if (!Number.isFinite(distanceKm) || distanceKm < 0) return null;
+  if (distanceKm <= 3.8) return 2000;
+  if (distanceKm < 6) return 3000;
+  if (distanceKm < 8) return 4000;
+  if (distanceKm < 9) return 5000;
+  return 8000;
 }
 
 function isRushTimeActive(settings, date = new Date()) {
@@ -55,8 +51,6 @@ export default function App() {
   const [driverPhotoData, setDriverPhotoData] = useState('');
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [from, setFrom] = useState('مركز كربلاء');
-  const [to, setTo] = useState('الهندية');
   const [activeRide, setActiveRide] = useState(null);
   const [availableRides, setAvailableRides] = useState([]);
   const [driverActiveRide, setDriverActiveRide] = useState(null);
@@ -85,10 +79,10 @@ export default function App() {
     setSelectionTarget('destination');
   }, []);
   const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
-  const baseFare = getFare(from, to, routeDistanceKm);
-  const rushActive = pricingSettings.rushEnabled && isRushTimeActive(pricingSettings);
-  const rushSurcharge = rushActive ? Math.max(0, Number(pricingSettings.rushSurcharge) || 0) : 0;
-  const fare = baseFare === null ? null : baseFare + rushSurcharge;
+  const baseFare = getFare(routeDistanceKm);
+  const rushActive = false;
+  const rushSurcharge = 0;
+  const fare = baseFare;
 
   useEffect(() => {
     let unsubscribeProfile = null;
@@ -285,17 +279,15 @@ export default function App() {
       Alert.alert('حدد المواقع أولاً', 'يرجى تحديد موقع الانطلاق والوجهة على الخريطة قبل إرسال طلب التكسي.');
       return;
     }
-    if (!fare) {
-      Alert.alert('تنبيه', from === 'مركز كربلاء' && to === 'مركز كربلاء'
-        ? 'حدد موقع الانطلاق والوجهة على الخريطة أولاً حتى نحسب الأجرة حسب مسافة الطريق.'
-        : 'هذه التسعيرة غير متوفرة حالياً.');
+    if (fare === null) {
+      Alert.alert('احسب المسافة أولاً', 'حدد موقع الانطلاق والوجهة وانتظر حساب مسافة الطريق.');
       return;
     }
     if (activeRide) { Alert.alert('لديك طلب قائم', 'انتظر إكمال أو إلغاء طلبك الحالي أولاً.'); return; }
     try {
       setLoading(true);
       await firestore().collection('rides').add({ passengerId: profile.uid, passengerName: profile.name, passengerPhone: profile.phone,
-        from: from, to: to, fare: fare,
+        from: 'موقع الانطلاق', to: 'الوجهة', fare: fare,
         pickupCoordinate: pickupCoordinate || null,
         destinationCoordinate: destinationCoordinate || null,
         routeDistanceKm: Number.isFinite(routeDistanceKm) ? routeDistanceKm : null,
@@ -408,11 +400,6 @@ export default function App() {
     finally { setLoading(false); }
   }
 
-  function areaButton(value, selected, onPress) {
-    return <TouchableOpacity key={value} style={[styles.areaButton, selected && styles.selectedArea]} onPress={onPress}>
-      <Text style={[styles.areaText, selected && styles.selectedAreaText]}>{value}</Text></TouchableOpacity>;
-  }
-
   if (!profile) {
     return <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.logo}>🚕</Text><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.subtitle}>مشوارك بأمان وراحة</Text>
@@ -435,6 +422,49 @@ export default function App() {
     </ScrollView>;
   }
 
+  if (profile.status === 'blocked') {
+    return <View style={styles.blockedScreen}><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text></View>;
+  }
+
+  if (profile.role === 'passenger') {
+    return <View style={styles.mapScreen}>
+      <OpenStreetMapMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate}
+        driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
+        onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
+      <View style={styles.mapTopPanel}>
+        <Text style={styles.mapTitle}>🚕 تكسي الأصدقاء</Text>
+        <Text style={styles.mapSubtitle}>أهلاً {profile.name} — حدد الانطلاق والوجهة على الخريطة</Text>
+        <View style={styles.row}>
+          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'pickup' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('pickup')}>
+            <Text style={[styles.locationButtonText, selectionTarget === 'pickup' && styles.selectedLocationButtonText]}>تحديد الانطلاق</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'destination' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('destination')}>
+            <Text style={[styles.locationButtonText, selectionTarget === 'destination' && styles.selectedLocationButtonText]}>تحديد الوجهة</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'اضغط على الخريطة لتحديد موقع الانطلاق' : selectionTarget === 'destination' ? 'اضغط على الخريطة لتحديد الوجهة' : 'تم تحديد النقطتين — يمكنك تحريك الخريطة وتغييرهما'}</Text>
+      </View>
+      <View style={styles.mapBottomPanel}>
+        {routeInfo ? <>
+          <Text style={styles.fareText}>المسافة: {routeInfo.distanceKm} كم</Text>
+          <Text style={styles.info}>الوقت التقريبي: {routeInfo.durationMinutes} دقيقة</Text>
+          <Text style={styles.fareText}>الأجرة: {fare !== null ? fare.toLocaleString('en-US') + ' دينار' : 'جارٍ حساب الأجرة'}</Text>
+        </> : <Text style={styles.info}>حدد نقطتي الانطلاق والوجهة لحساب المسافة والأجرة تلقائياً.</Text>}
+        {activeRide ? <View>
+          <Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
+          {activeRide.status === 'accepted' && <>
+            {activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}
+            <Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
+            <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
+          </>}
+          {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
+        </View> : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading || !routeInfo || fare === null}>
+          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب تكسي</Text>}
+        </TouchableOpacity>}
+      </View>
+    </View>;
+  }
+
   return <ScrollView contentContainerStyle={styles.container}>
     <Text style={styles.logo}>🚕</Text><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.subtitle}>أهلاً {profile.name}</Text>
     {profile.status === 'blocked' ? <Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text>
@@ -442,34 +472,6 @@ export default function App() {
         <Text style={styles.note}>لن تستقبل طلبات الركاب قبل موافقة المدير.</Text>
         {profile.profilePhotoData ? <Image source={{ uri: profile.profilePhotoData }} style={styles.driverPhoto} /> : <Text style={styles.note}>أضف صورتك الشخصية حتى تتمكن الإدارة من مراجعة طلبك.</Text>}
         <TouchableOpacity style={styles.photoButton} onPress={chooseDriverPhoto} disabled={loading}><Text style={styles.photoButtonText}>{profile.profilePhotoData ? 'تغيير الصورة الشخصية' : 'إضافة الصورة الشخصية'}</Text></TouchableOpacity></>
-      : profile.role === 'passenger' ? <><Text style={styles.sectionTitle}>حدد موقع الانطلاق والوجهة على الخريطة</Text>
-        <View style={styles.row}>
-          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'pickup' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('pickup')}>
-            <Text style={styles.locationButtonText}>تحديد الانطلاق</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'destination' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('destination')}>
-            <Text style={styles.locationButtonText}>تحديد الوجهة</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.note}>{selectionTarget === 'pickup' ? 'اضغط على الخريطة لتحديد مكان انطلاقك.' : selectionTarget === 'destination' ? 'اضغط على الخريطة لتحديد وجهتك.' : 'تم اختيار النقطتين. يمكنك تغيير أي نقطة بالضغط على زرها.'}</Text>
-        <OpenStreetMapMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null} onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
-        {routeInfo && <View style={styles.fareBox}><Text style={styles.fareText}>المسافة عبر الطريق: {routeInfo.distanceKm} كم</Text><Text style={styles.info}>الوقت التقريبي: {routeInfo.durationMinutes} دقيقة</Text></View>}
-        <Text style={styles.sectionTitle}>حدد منطقة الانطلاق</Text>
-        {['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, from === value, () => setFrom(value)))}
-        <Text style={styles.sectionTitle}>حدد الوجهة</Text>{['مركز كربلاء', 'الهندية', 'الحسينية'].map(value => areaButton(value, to === value, () => setTo(value)))}
-        <View style={styles.fareBox}>
-          <Text style={styles.fareText}>الأجرة: {fare ? fare.toLocaleString('en-US') + ' دينار' : 'حدد المسار لحساب الأجرة'}</Text>
-          {from === 'مركز كربلاء' && to === 'مركز كربلاء' && routeInfo && <Text style={styles.info}>التسعيرة حسب مسافة الطريق: {routeInfo.distanceKm} كم</Text>}
-          {rushActive && baseFare !== null && <Text style={styles.info}>أجرة وقت الزحام: +{rushSurcharge.toLocaleString('en-US')} دينار</Text>}
-          {(from === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(to)) || (to === 'مركز كربلاء' && ['الهندية', 'الحسينية'].includes(from)) ? <Text style={styles.info}>أجرة الخط بين كربلاء والمنطقة: 8000 دينار</Text> : null}
-        </View>
-        {activeRide ? <View style={styles.fareBox}><Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
-          {activeRide.status === 'accepted' && <>{activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}<Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
-            <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text></>}
-          {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, { backgroundColor: '#b83232' }]} onPress={confirmCancelRide} disabled={loading}>
-            <Text style={styles.buttonText}>إلغاء طلب التكسي</Text>
-          </TouchableOpacity>}</View>
-          : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading}>{loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب تكسي</Text>}</TouchableOpacity>}</>
       : <><Text style={styles.sectionTitle}>حساب السائق</Text>{profile.profilePhotoData ? <Image source={{ uri: profile.profilePhotoData }} style={styles.driverPhoto} /> : <Text style={styles.note}>أضف صورتك الشخصية.</Text>}
         <TouchableOpacity style={styles.photoButton} onPress={chooseDriverPhoto} disabled={loading}><Text style={styles.photoButtonText}>{profile.profilePhotoData ? 'تغيير الصورة الشخصية' : 'إضافة الصورة الشخصية'}</Text></TouchableOpacity>
         {!!driverLocationStatus && <Text style={styles.note}>{driverLocationStatus}</Text>}<Text style={styles.info}>رقم الهاتف: {profile.phone}</Text>
@@ -497,6 +499,13 @@ export default function App() {
 
 const styles = StyleSheet.create({
   container: { flexGrow: 1, backgroundColor: '#f5f7f5', alignItems: 'center', padding: 22, paddingTop: 55 },
+  blockedScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#f5f7f5' },
+  mapScreen: { flex: 1, width: '100%', backgroundColor: '#e6eee8' },
+  mapTopPanel: { position: 'absolute', top: 28, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 5 },
+  mapTitle: { textAlign: 'center', fontSize: 22, fontWeight: 'bold', color: '#168447' },
+  mapSubtitle: { textAlign: 'center', color: '#444', marginTop: 4, marginBottom: 8 },
+  mapHint: { textAlign: 'center', color: '#555', fontSize: 13, marginTop: 6 },
+  mapBottomPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 14, padding: 14, elevation: 6, maxHeight: '42%' },
   logo: { fontSize: 55, marginBottom: 8 }, title: { fontSize: 29, fontWeight: 'bold', color: '#168447', marginBottom: 5 },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 28 },
   sectionTitle: { width: '100%', textAlign: 'right', fontSize: 18, fontWeight: 'bold', color: '#222', marginTop: 15, marginBottom: 12 },
@@ -510,9 +519,7 @@ const styles = StyleSheet.create({
   roleButton: { flex: 1, backgroundColor: '#777', padding: 15, borderRadius: 10, alignItems: 'center' }, activeRole: { backgroundColor: '#168447' },
   mainButton: { width: '100%', backgroundColor: '#168447', padding: 16, borderRadius: 10, alignItems: 'center', marginTop: 12 }, availableButton: { backgroundColor: '#2375c9' },
   buttonText: { color: '#fff', fontWeight: 'bold', fontSize: 17 },
-  locationButton: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', padding: 12, borderRadius: 10, alignItems: 'center' }, selectedLocationButton: { backgroundColor: '#168447' }, locationButtonText: { color: '#168447', fontWeight: 'bold', fontSize: 15 },
-  areaButton: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', padding: 14, borderRadius: 10, marginBottom: 9 },
-  selectedArea: { backgroundColor: '#168447', borderColor: '#168447' }, areaText: { textAlign: 'center', fontSize: 16, color: '#222' }, selectedAreaText: { color: '#fff', fontWeight: 'bold' },
+  locationButton: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', padding: 10, borderRadius: 10, alignItems: 'center' }, selectedLocationButton: { backgroundColor: '#168447' }, locationButtonText: { color: '#168447', fontWeight: 'bold', fontSize: 14 }, selectedLocationButtonText: { color: '#fff' },
   fareBox: { width: '100%', backgroundColor: '#fff3c4', padding: 18, borderRadius: 10, marginTop: 12 }, fareText: { textAlign: 'center', fontSize: 20, fontWeight: 'bold', color: '#333', marginBottom: 8 },
   info: { width: '100%', textAlign: 'right', fontSize: 16, marginBottom: 8, color: '#222' }, note: { textAlign: 'center', color: '#666', marginTop: 15, lineHeight: 24 },
   rideCard: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#ddd', borderRadius: 12, padding: 14, marginTop: 10 },
