@@ -7,7 +7,13 @@ import OpenStreetMapMap from './components/OpenStreetMap';
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 
-function getFare(distanceKm) {
+function getFare(distanceKm, fromArea, toArea) {
+  if (!fromArea || !toArea) return null;
+  const central = 'مركز كربلاء';
+  const outlying = ['الهندية', 'الحسينية'];
+  if ((fromArea === central && outlying.includes(toArea)) ||
+      (toArea === central && outlying.includes(fromArea))) return 8000;
+  if (fromArea !== central || toArea !== central) return null;
   if (!Number.isFinite(distanceKm) || distanceKm < 0) return null;
   if (distanceKm <= 3.8) return 2000;
   if (distanceKm < 6) return 3000;
@@ -60,6 +66,8 @@ export default function App() {
   const [locationSearch, setLocationSearch] = useState('');
   const [searchingLocation, setSearchingLocation] = useState(false);
   const [mapCenterCoordinate, setMapCenterCoordinate] = useState(null);
+  const [pickupArea, setPickupArea] = useState('');
+  const [destinationArea, setDestinationArea] = useState('');
   const [pricingSettings, setPricingSettings] = useState({
     rushEnabled: true,
     rushMonths: [1,2,3,4,5,6,10,11,12],
@@ -71,9 +79,12 @@ export default function App() {
     if (selectionTarget === 'pickup') {
       setPickupCoordinate(coordinate);
       setDestinationCoordinate(null);
+      setPickupArea('');
+      setDestinationArea('');
       setSelectionTarget('destination');
     } else if (selectionTarget === 'destination') {
       setDestinationCoordinate(coordinate);
+      setDestinationArea('');
       setSelectionTarget(null);
     }
   }, [selectionTarget]);
@@ -107,7 +118,7 @@ export default function App() {
     }
   }
   const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
-  const baseFare = getFare(routeDistanceKm);
+  const baseFare = getFare(routeDistanceKm, pickupArea, destinationArea);
   const rushActive = false;
   const rushSurcharge = 0;
   const fare = baseFare;
@@ -315,7 +326,8 @@ export default function App() {
     try {
       setLoading(true);
       await firestore().collection('rides').add({ passengerId: profile.uid, passengerName: profile.name, passengerPhone: profile.phone,
-        from: 'موقع الانطلاق', to: 'الوجهة', fare: fare,
+        from: pickupArea, to: destinationArea, fare: fare,
+        pickupArea: pickupArea, destinationArea: destinationArea,
         pickupCoordinate: pickupCoordinate || null,
         destinationCoordinate: destinationCoordinate || null,
         routeDistanceKm: Number.isFinite(routeDistanceKm) ? routeDistanceKm : null,
@@ -475,10 +487,18 @@ export default function App() {
         </TouchableOpacity>
         <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'تحديد نقطة الانطلاق' : selectionTarget === 'destination' ? 'تحديد نقطة الوصول' : 'تم تحديد نقطتي الانطلاق والوصول'}</Text>
       </View>
-      {(activeRide || (selectionTarget === null && routeInfo)) ? <View style={styles.mapBottomPanel}>
-        {routeInfo ? <>
-          <Text style={styles.fareText}>المسافة: {routeInfo.distanceKm} كم</Text>
-          <Text style={styles.fareText}>الأجرة: {fare !== null ? fare.toLocaleString('en-US') + ' دينار' : 'جارٍ حساب الأجرة'}</Text>
+      {(activeRide || (selectionTarget === null && pickupCoordinate && destinationCoordinate)) ? <View style={styles.mapBottomPanel}>
+        {!activeRide ? <>
+          <Text style={styles.info}>منطقة الانطلاق</Text>
+          <View style={styles.row}>
+            {['مركز كربلاء', 'الهندية', 'الحسينية'].map(area => <TouchableOpacity key={'p-'+area} style={[styles.areaButton, pickupArea === area && styles.areaButtonSelected]} onPress={() => setPickupArea(area)}><Text style={[styles.areaButtonText, pickupArea === area && styles.areaButtonTextSelected]}>{area}</Text></TouchableOpacity>)}
+          </View>
+          <Text style={styles.info}>منطقة الوصول</Text>
+          <View style={styles.row}>
+            {['مركز كربلاء', 'الهندية', 'الحسينية'].map(area => <TouchableOpacity key={'d-'+area} style={[styles.areaButton, destinationArea === area && styles.areaButtonSelected]} onPress={() => setDestinationArea(area)}><Text style={[styles.areaButtonText, destinationArea === area && styles.areaButtonTextSelected]}>{area}</Text></TouchableOpacity>)}
+          </View>
+          {routeInfo ? <Text style={styles.fareText}>المسافة: {routeInfo.distanceKm} كم</Text> : <Text style={styles.note}>جارٍ حساب مسافة الطريق...</Text>}
+          {fare !== null ? <Text style={styles.fareText}>الأجرة: {fare.toLocaleString('en-US')} دينار</Text> : <Text style={styles.note}>اختر المنطقتين. الأجرة المتاحة: مركز كربلاء حسب المسافة، أو بين مركز كربلاء والهندية/الحسينية 8000 دينار.</Text>}
         </> : null}
         {activeRide ? <View>
           <Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
@@ -537,7 +557,11 @@ const styles = StyleSheet.create({
   searchInput: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, fontSize: 15 },
   searchButton: { backgroundColor: '#168447', borderRadius: 9, padding: 9, alignItems: 'center', marginTop: 7 },
   mapHint: { textAlign: 'center', color: '#555', fontSize: 13, marginTop: 8 },
-  mapBottomPanel: { position: 'absolute', bottom: 148, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 14, padding: 14, elevation: 6, maxHeight: '42%', zIndex: 9 },
+  mapBottomPanel: { position: 'absolute', bottom: 148, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 14, padding: 14, elevation: 6, maxHeight: '58%', zIndex: 9 },
+  areaButton: { flex: 1, backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 8, paddingVertical: 9, paddingHorizontal: 3, alignItems: 'center' },
+  areaButtonSelected: { backgroundColor: '#168447' },
+  areaButtonText: { color: '#168447', fontSize: 12, fontWeight: 'bold' },
+  areaButtonTextSelected: { color: '#fff' },
   logo: { fontSize: 55, marginBottom: 8 }, title: { fontSize: 29, fontWeight: 'bold', color: '#168447', marginBottom: 5 },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 28 },
   sectionTitle: { width: '100%', textAlign: 'right', fontSize: 18, fontWeight: 'bold', color: '#222', marginTop: 15, marginBottom: 12 },
