@@ -484,7 +484,7 @@ export default function App() {
         <TouchableOpacity style={styles.searchButton} onPress={searchLocation} disabled={searchingLocation}>
           {searchingLocation ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>بحث</Text>}
         </TouchableOpacity>
-        <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'تحديد الانطلاق' : selectionTarget === 'destination' ? 'تحديد الوجهة' : 'تم تحديد الموقعين'}</Text>
+        <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'تحديد نقطة الانطلاق' : selectionTarget === 'destination' ? 'تحديد نقطة الوصول' : 'تم تحديد نقطتي الانطلاق والوصول'}</Text>
       </View>
       {(activeRide || (selectionTarget === null && routeInfo)) ? <View style={styles.mapBottomPanel}>
         {routeInfo ? <>
