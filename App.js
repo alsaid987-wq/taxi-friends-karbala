@@ -59,6 +59,9 @@ export default function App() {
   const [pickupCoordinate, setPickupCoordinate] = useState(null);
   const [destinationCoordinate, setDestinationCoordinate] = useState(null);
   const [routeInfo, setRouteInfo] = useState(null);
+  const [locationSearch, setLocationSearch] = useState('');
+  const [searchingLocation, setSearchingLocation] = useState(false);
+  const [mapCenterCoordinate, setMapCenterCoordinate] = useState(null);
   const [pricingSettings, setPricingSettings] = useState({
     rushEnabled: true,
     rushMonths: [1,2,3,4,5,6,10,11,12],
@@ -79,8 +82,41 @@ export default function App() {
   const handleRouteInfo = useCallback((info) => setRouteInfo(info), []);
   const handleCurrentLocation = useCallback((coordinate) => {
     setPickupCoordinate(coordinate);
+    setDestinationCoordinate(null);
+    setMapCenterCoordinate(coordinate);
     setSelectionTarget('destination');
   }, []);
+
+  async function searchLocation() {
+    const query = locationSearch.trim();
+    if (!query) {
+      Alert.alert('اكتب المكان', 'اكتب اسم المنطقة أو الشارع الذي تريد البحث عنه.');
+      return;
+    }
+    try {
+      setSearchingLocation(true);
+      const results = await Location.geocodeAsync(query + ', Karbala, Iraq');
+      if (!results || !results.length) {
+        Alert.alert('لم نعثر على المكان', 'جرّب كتابة اسم أقرب أوضح للمكان.');
+        return;
+      }
+      const coordinate = [results[0].longitude, results[0].latitude];
+      setMapCenterCoordinate(coordinate);
+      if (selectionTarget === 'pickup') {
+        setPickupCoordinate(coordinate);
+        setDestinationCoordinate(null);
+        setSelectionTarget('destination');
+      } else if (selectionTarget === 'destination') {
+        setDestinationCoordinate(coordinate);
+        setSelectionTarget(null);
+      }
+    } catch (error) {
+      console.log('Location search error:', error);
+      Alert.alert('تعذر البحث', 'تحقق من الإنترنت وحاول مرة ثانية.');
+    } finally {
+      setSearchingLocation(false);
+    }
+  }
   const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
   const baseFare = getFare(routeDistanceKm);
   const rushActive = false;
@@ -431,21 +467,25 @@ export default function App() {
 
   if (profile.role === 'passenger') {
     return <View style={styles.mapScreen}>
-      <OpenStreetMapMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate}
+      <OpenStreetMapMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} mapCenterCoordinate={mapCenterCoordinate}
         driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
         onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
       <View style={styles.mapTopPanel}>
         <Text style={styles.mapTitle}>🚕 تكسي الأصدقاء</Text>
-        <Text style={styles.mapSubtitle}>أهلاً {profile.name} — حدد الانطلاق والوجهة على الخريطة</Text>
-        <View style={styles.row}>
-          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'pickup' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('pickup')}>
-            <Text style={[styles.locationButtonText, selectionTarget === 'pickup' && styles.selectedLocationButtonText]}>تحديد الانطلاق</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.locationButton, selectionTarget === 'destination' && styles.selectedLocationButton]} onPress={() => setSelectionTarget('destination')}>
-            <Text style={[styles.locationButtonText, selectionTarget === 'destination' && styles.selectedLocationButtonText]}>تحديد الوجهة</Text>
-          </TouchableOpacity>
-        </View>
-        <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'اضغط على الخريطة لتحديد موقع الانطلاق' : selectionTarget === 'destination' ? 'اضغط على الخريطة لتحديد الوجهة' : 'تم تحديد النقطتين — يمكنك تحريك الخريطة وتغييرهما'}</Text>
+        <TextInput
+          style={styles.searchInput}
+          value={locationSearch}
+          onChangeText={setLocationSearch}
+          placeholder="ابحث عن مكان أو شارع في كربلاء"
+          placeholderTextColor="#777"
+          textAlign="right"
+          returnKeyType="search"
+          onSubmitEditing={searchLocation}
+        />
+        <TouchableOpacity style={styles.searchButton} onPress={searchLocation} disabled={searchingLocation}>
+          {searchingLocation ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>بحث</Text>}
+        </TouchableOpacity>
+        <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'تحديد الانطلاق — اضغط على الخريطة أو ابحث عن المكان' : selectionTarget === 'destination' ? 'تحديد الوجهة — حرّك الخريطة حتى يصبح الدبوس فوق المكان ثم ثبّته' : 'تم تحديد الانطلاق والوجهة'}</Text>
       </View>
       <View style={styles.mapBottomPanel}>
         {routeInfo ? <>
@@ -507,7 +547,9 @@ const styles = StyleSheet.create({
   mapTopPanel: { position: 'absolute', top: 28, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 5 },
   mapTitle: { textAlign: 'center', fontSize: 22, fontWeight: 'bold', color: '#168447' },
   mapSubtitle: { textAlign: 'center', color: '#444', marginTop: 4, marginBottom: 8 },
-  mapHint: { textAlign: 'center', color: '#555', fontSize: 13, marginTop: 6 },
+  searchInput: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, fontSize: 15 },
+  searchButton: { backgroundColor: '#168447', borderRadius: 9, padding: 9, alignItems: 'center', marginTop: 7 },
+  mapHint: { textAlign: 'center', color: '#555', fontSize: 13, marginTop: 8 },
   mapBottomPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 14, padding: 14, elevation: 6, maxHeight: '42%' },
   logo: { fontSize: 55, marginBottom: 8 }, title: { fontSize: 29, fontWeight: 'bold', color: '#168447', marginBottom: 5 },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 28 },
