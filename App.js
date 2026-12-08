@@ -67,8 +67,11 @@ export default function App() {
     rushSurcharge: 1000
   });
   const handleMapSelect = useCallback((coordinate) => {
-    if (selectionTarget === 'pickup') setPickupCoordinate(coordinate);
-    else if (selectionTarget === 'destination') {
+    if (selectionTarget === 'pickup') {
+      setPickupCoordinate(coordinate);
+      setDestinationCoordinate(null);
+      setSelectionTarget('destination');
+    } else if (selectionTarget === 'destination') {
       setDestinationCoordinate(coordinate);
       setSelectionTarget(null);
     }
