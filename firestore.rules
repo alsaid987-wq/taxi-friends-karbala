@@ -164,7 +164,6 @@ service cloud.firestore {
         && request.resource.data.rushActive is bool
         && request.resource.data.fare is number
         && request.resource.data.fare == request.resource.data.baseFare + request.resource.data.rushSurcharge
-        && (!request.resource.data.rushActive || request.resource.data.rushSurcharge > 0)
         && (request.resource.data.rushActive || request.resource.data.rushSurcharge == 0)
         && request.resource.data.createdAt == request.time;
 
