@@ -29,7 +29,7 @@ const MAP_HTML = [
   'if(routeLine){map.removeLayer(routeLine);routeLine=null;}if(data.pickupCoordinate&&userLocationMarker){map.removeLayer(userLocationMarker);userLocationMarker=null;}if(data.routeCoordinates&&data.routeCoordinates.length>1){routeLine=L.polyline(data.routeCoordinates.map(function(c){return [c[1],c[0]];}),{color:"#168447",weight:5,lineCap:"round"}).addTo(map);}',
   'map.invalidateSize();};',
   'map.on("click",function(event){map.panTo(event.latlng,{animate:true});});',
-  'window.showUserLocation=function(coordinate){if(!coordinate||coordinate.length!==2)return;var ll=[coordinate[1],coordinate[0]];if(userLocationMarker)map.removeLayer(userLocationMarker);userLocationMarker=L.circleMarker(ll,{radius:8,color:"#ffffff",weight:3,fillColor:"#168bff",fillOpacity:1}).addTo(map);map.setView(ll,16,{animate:true});};',
+  'window.showUserLocation=function(coordinate){if(!coordinate||coordinate.length!==2)return;var ll=[coordinate[1],coordinate[0]];map.setView(ll,16,{animate:true});};',
   'window.confirmFloatingPin=function(){var center=map.getCenter();if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:"confirmCenter",coordinate:[center.lng,center.lat]}));}};',
   'window.centerTaxiMap=function(coordinate){if(coordinate&&coordinate.length===2){map.setView([coordinate[1],coordinate[0]],16,{animate:true});}};',
   'if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({type:"ready"}));}',
