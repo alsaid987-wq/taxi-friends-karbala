@@ -513,7 +513,7 @@ export default function App() {
       {(activeRide || (selectionTarget === null && pickupCoordinate && destinationCoordinate)) ? <View style={styles.mapBottomPanel}>
         {!activeRide ? <>
           {routeInfo ? <Text style={styles.fareText}>المسافة: {routeInfo.distanceKm} كم</Text> : <Text style={styles.note}>جارٍ حساب مسافة الطريق...</Text>}
-          {fare !== null ? <Text style={styles.fareText}>الأجرة حسب المسافة: {fare.toLocaleString('en-US')} دينار</Text> : <Text style={styles.note}>جارٍ حساب الأجرة حسب مسافة الطريق...</Text>}
+          {fare !== null ? <><Text style={styles.fareText}>الأجرة: {fare.toLocaleString('en-US')} دينار</Text>{rushActive ? <Text style={styles.note}>تشمل زيادة وقت الزحام: {rushSurcharge.toLocaleString('en-US')} دينار</Text> : null}</> : <Text style={styles.note}>جارٍ حساب الأجرة حسب مسافة الطريق...</Text>}
         </> : null}
         {activeRide ? <View>
           <Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
