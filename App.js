@@ -11,9 +11,7 @@ function getFare(distanceKm) {
   if (!Number.isFinite(distanceKm) || distanceKm < 0) return null;
   if (distanceKm <= 3.8) return 2000;
   if (distanceKm < 6) return 3000;
-  if (distanceKm < 8) return 4000;
-  if (distanceKm < 9) return 5000;
-  return 8000;
+  return 4000;
 }
 
 function isRushTimeActive(settings, date = new Date()) {
@@ -81,10 +79,8 @@ export default function App() {
   }, [selectionTarget]);
   const handleRouteInfo = useCallback((info) => setRouteInfo(info), []);
   const handleCurrentLocation = useCallback((coordinate) => {
-    setPickupCoordinate(coordinate);
-    setDestinationCoordinate(null);
+    // GPS recenters the map only; the passenger must confirm the pickup with the floating pin.
     setMapCenterCoordinate(coordinate);
-    setSelectionTarget('destination');
   }, []);
 
   async function searchLocation() {
@@ -101,15 +97,8 @@ export default function App() {
         return;
       }
       const coordinate = [results[0].longitude, results[0].latitude];
+      // Search moves the map; it does not confirm a point. The passenger confirms it with the pin.
       setMapCenterCoordinate(coordinate);
-      if (selectionTarget === 'pickup') {
-        setPickupCoordinate(coordinate);
-        setDestinationCoordinate(null);
-        setSelectionTarget('destination');
-      } else if (selectionTarget === 'destination') {
-        setDestinationCoordinate(coordinate);
-        setSelectionTarget(null);
-      }
     } catch (error) {
       console.log('Location search error:', error);
       Alert.alert('تعذر البحث', 'تحقق من الإنترنت وحاول مرة ثانية.');
