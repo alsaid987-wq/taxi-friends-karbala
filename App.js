@@ -471,7 +471,6 @@ export default function App() {
         driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
         onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
       <View style={styles.mapTopPanel}>
-        <Text style={styles.mapTitle}>🚕 تكسي الأصدقاء</Text>
         <TextInput
           style={styles.searchInput}
           value={locationSearch}
@@ -485,14 +484,13 @@ export default function App() {
         <TouchableOpacity style={styles.searchButton} onPress={searchLocation} disabled={searchingLocation}>
           {searchingLocation ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>بحث</Text>}
         </TouchableOpacity>
-        <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'تحديد الانطلاق — اضغط على الخريطة أو ابحث عن المكان' : selectionTarget === 'destination' ? 'تحديد الوجهة — حرّك الخريطة حتى يصبح الدبوس فوق المكان ثم ثبّته' : 'تم تحديد الانطلاق والوجهة'}</Text>
+        <Text style={styles.mapHint}>{selectionTarget === 'pickup' ? 'تحديد الانطلاق' : selectionTarget === 'destination' ? 'تحديد الوجهة' : 'تم تحديد الموقعين'}</Text>
       </View>
-      <View style={styles.mapBottomPanel}>
+      {(activeRide || (selectionTarget === null && routeInfo)) ? <View style={styles.mapBottomPanel}>
         {routeInfo ? <>
           <Text style={styles.fareText}>المسافة: {routeInfo.distanceKm} كم</Text>
-          <Text style={styles.info}>الوقت التقريبي: {routeInfo.durationMinutes} دقيقة</Text>
           <Text style={styles.fareText}>الأجرة: {fare !== null ? fare.toLocaleString('en-US') + ' دينار' : 'جارٍ حساب الأجرة'}</Text>
-        </> : <Text style={styles.info}>حدد نقطتي الانطلاق والوجهة لحساب المسافة والأجرة تلقائياً.</Text>}
+        </> : null}
         {activeRide ? <View>
           <Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
           {activeRide.status === 'accepted' && <>
@@ -501,11 +499,10 @@ export default function App() {
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
           </>}
           {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
-        </View> : selectionTarget !== null ? <Text style={styles.info}>{selectionTarget === 'pickup' ? 'حدد موقع الانطلاق من الخريطة أو من خانة البحث.' : 'حرّك الخريطة حتى يصبح الدبوس فوق الوجهة، ثم اضغط تثبيت نقطة الوصول.'}</Text>
-          : routeInfo ? <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading || fare === null}>
+        </View> : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading || fare === null}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب التكسي</Text>}
-          </TouchableOpacity> : <Text style={styles.info}>جارٍ حساب مسافة الطريق والأجرة...</Text>}
-      </View>
+          </TouchableOpacity>}
+      </View> : null}
     </View>;
   }
 
@@ -545,13 +542,13 @@ const styles = StyleSheet.create({
   container: { flexGrow: 1, backgroundColor: '#f5f7f5', alignItems: 'center', padding: 22, paddingTop: 55 },
   blockedScreen: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: '#f5f7f5' },
   mapScreen: { flex: 1, width: '100%', backgroundColor: '#e6eee8' },
-  mapTopPanel: { position: 'absolute', top: 28, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 5 },
+  mapTopPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 14, padding: 12, elevation: 5, zIndex: 10 },
   mapTitle: { textAlign: 'center', fontSize: 22, fontWeight: 'bold', color: '#168447' },
   mapSubtitle: { textAlign: 'center', color: '#444', marginTop: 4, marginBottom: 8 },
   searchInput: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 9, paddingHorizontal: 12, paddingVertical: 10, marginTop: 10, fontSize: 15 },
   searchButton: { backgroundColor: '#168447', borderRadius: 9, padding: 9, alignItems: 'center', marginTop: 7 },
   mapHint: { textAlign: 'center', color: '#555', fontSize: 13, marginTop: 8 },
-  mapBottomPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 14, padding: 14, elevation: 6, maxHeight: '42%' },
+  mapBottomPanel: { position: 'absolute', bottom: 148, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 14, padding: 14, elevation: 6, maxHeight: '42%', zIndex: 9 },
   logo: { fontSize: 55, marginBottom: 8 }, title: { fontSize: 29, fontWeight: 'bold', color: '#168447', marginBottom: 5 },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 28 },
   sectionTitle: { width: '100%', textAlign: 'right', fontSize: 18, fontWeight: 'bold', color: '#222', marginTop: 15, marginBottom: 12 },
