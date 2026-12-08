@@ -501,9 +501,10 @@ export default function App() {
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
           </>}
           {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
-        </View> : <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading || !routeInfo || fare === null}>
-          {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب تكسي</Text>}
-        </TouchableOpacity>}
+        </View> : selectionTarget !== null ? <Text style={styles.info}>{selectionTarget === 'pickup' ? 'حدد موقع الانطلاق من الخريطة أو من خانة البحث.' : 'حرّك الخريطة حتى يصبح الدبوس فوق الوجهة، ثم اضغط تثبيت نقطة الوصول.'}</Text>
+          : routeInfo ? <TouchableOpacity style={styles.mainButton} onPress={requestRide} disabled={loading || fare === null}>
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب التكسي</Text>}
+          </TouchableOpacity> : <Text style={styles.info}>جارٍ حساب مسافة الطريق والأجرة...</Text>}
       </View>
     </View>;
   }
