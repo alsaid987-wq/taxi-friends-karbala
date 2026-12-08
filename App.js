@@ -491,7 +491,7 @@ export default function App() {
           <TouchableOpacity style={styles.mapActionButton} onPress={() => setShowPassengerMap(false)}>
             <Text style={styles.mapActionText}>حسابي</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.mapActionButton, styles.mapCancelButton]} onPress={cancelLocationSelection} disabled={!pickupCoordinate && !destinationCoordinate}>
+          <TouchableOpacity style={[styles.mapActionButton, styles.mapCancelButton]} onPress={cancelLocationSelection}>
             <Text style={styles.mapActionText}>تراجع / إلغاء</Text>
           </TouchableOpacity>
         </View>
