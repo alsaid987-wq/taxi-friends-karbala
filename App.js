@@ -489,7 +489,7 @@ export default function App() {
       <View style={styles.mapTopPanel}>
         <View style={styles.mapActionsRow}>
           <TouchableOpacity style={styles.mapActionButton} onPress={() => setShowPassengerMap(false)}>
-            <Text style={styles.mapActionText}>حسابي</Text>
+            <Text style={styles.mapActionText}>رجوع للحساب</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.mapActionButton, styles.mapCancelButton]} onPress={cancelLocationSelection}>
             <Text style={styles.mapActionText}>تراجع / إلغاء</Text>
