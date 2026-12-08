@@ -134,9 +134,38 @@ service cloud.firestore {
         && myUser().status == 'active'
         && request.resource.data.status == 'searching'
         && request.resource.data.driverId == null
-        && request.resource.data.from in ['مركز كربلاء', 'الهندية', 'الحسينية']
-        && request.resource.data.to in ['مركز كربلاء', 'الهندية', 'الحسينية']
-        && request.resource.data.fare in [2000, 3000, 4000, 8000]
+        && request.resource.data.from is string
+        && request.resource.data.from.size() > 0
+        && request.resource.data.to is string
+        && request.resource.data.to.size() > 0
+        && request.resource.data.pickupCoordinate is list
+        && request.resource.data.pickupCoordinate.size() == 2
+        && request.resource.data.pickupCoordinate[0] is number
+        && request.resource.data.pickupCoordinate[0] >= -180
+        && request.resource.data.pickupCoordinate[0] <= 180
+        && request.resource.data.pickupCoordinate[1] is number
+        && request.resource.data.pickupCoordinate[1] >= -90
+        && request.resource.data.pickupCoordinate[1] <= 90
+        && request.resource.data.destinationCoordinate is list
+        && request.resource.data.destinationCoordinate.size() == 2
+        && request.resource.data.destinationCoordinate[0] is number
+        && request.resource.data.destinationCoordinate[0] >= -180
+        && request.resource.data.destinationCoordinate[0] <= 180
+        && request.resource.data.destinationCoordinate[1] is number
+        && request.resource.data.destinationCoordinate[1] >= -90
+        && request.resource.data.destinationCoordinate[1] <= 90
+        && request.resource.data.routeDistanceKm is number
+        && request.resource.data.routeDistanceKm >= 0
+        && request.resource.data.routeDurationMinutes is number
+        && request.resource.data.baseFare in [2000, 3000, 4000, 5000, 8000]
+        && request.resource.data.rushSurcharge is number
+        && request.resource.data.rushSurcharge >= 0
+        && request.resource.data.rushSurcharge <= 10000
+        && request.resource.data.rushActive is bool
+        && request.resource.data.fare is number
+        && request.resource.data.fare == request.resource.data.baseFare + request.resource.data.rushSurcharge
+        && (!request.resource.data.rushActive || request.resource.data.rushSurcharge > 0)
+        && (request.resource.data.rushActive || request.resource.data.rushSurcharge == 0)
         && request.resource.data.createdAt == request.time;
 
       allow read: if signedIn()
