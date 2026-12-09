@@ -16,7 +16,8 @@
     "expo-location": "~56.0.26",
     "expo-image-picker": "~56.0.25",
     "expo-image-manipulator": "~56.0.26",
-    "react-native-webview": "13.16.1"
+    "react-native-webview": "13.16.1",
+    "expo-audio": "~56.0.13"
   },
   "scripts": {
     "start": "expo start",
