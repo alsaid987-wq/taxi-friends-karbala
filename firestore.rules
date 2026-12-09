@@ -207,7 +207,7 @@ service cloud.firestore {
         && request.resource.data.status == 'accepted'
         && request.resource.data.driverId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'driverLocation', 'driverLocationUpdatedAt'
+          'driverLocation', 'driverLocationUpdatedAt', 'driverArrived', 'driverArrivedAt'
         ])
         && request.resource.data.driverLocation is map
         && request.resource.data.driverLocation.latitude is number
@@ -217,6 +217,10 @@ service cloud.firestore {
         && request.resource.data.driverLocation.longitude >= -180
         && request.resource.data.driverLocation.longitude <= 180
         && request.resource.data.driverLocationUpdatedAt == request.time
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['driverArrived']) || (
+          request.resource.data.driverArrived == true
+          && request.resource.data.driverArrivedAt == request.time
+        ))
       ) || (
         signedIn()
         && myUser().role == 'passenger'
@@ -242,6 +246,29 @@ service cloud.firestore {
       );
 
       allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn()
+          && get(/databases/$(database)/documents/rides/$(rideId)).data.status == 'accepted'
+          && (
+            get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid
+            || get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid
+          );
+        allow create: if signedIn()
+          && get(/databases/$(database)/documents/rides/$(rideId)).data.status == 'accepted'
+          && (
+            get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid
+            || get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid
+          )
+          && request.resource.data.keys().hasOnly(['text', 'senderId', 'senderName', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 1000
+          && request.resource.data.senderName is string
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
     }
 
     match /settings/{settingId} {
