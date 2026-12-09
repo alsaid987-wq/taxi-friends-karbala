@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAudioPlayer } from 'expo-audio';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image, Modal, Linking } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import * as Location from 'expo-location';
@@ -15,6 +15,49 @@ function getFare(distanceKm) {
   if (distanceKm < 7) return 4000;
   if (distanceKm <= 9) return 5000;
   return 8000;
+}
+
+function distanceKmBetween(a, b) {
+  if (!a || !b) return Infinity;
+  const toRad = value => value * Math.PI / 180;
+  const dLat = toRad(b[1] - a[1]), dLon = toRad(b[0] - a[0]);
+  const value = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
+function openPhoneCall(phone) {
+  const value = String(phone || '').replace(/[^0-9+]/g, '');
+  if (!value) { Alert.alert('رقم الهاتف غير متوفر'); return; }
+  Linking.openURL('tel:' + value).catch(() => Alert.alert('تعذر فتح الاتصال', 'تحقق من إعدادات الهاتف.'));
+}
+
+function ChatPanel({ rideId, profile, onClose }) {
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  useEffect(() => {
+    if (!rideId) return;
+    return firestore().collection('rides').doc(rideId).collection('messages').orderBy('createdAt', 'asc').limit(100)
+      .onSnapshot(snapshot => setMessages(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
+        error => Alert.alert('تعذر تحميل الرسائل', error.message || 'تحقق من الاتصال.'));
+  }, [rideId]);
+  async function sendMessage() {
+    const body = draft.trim();
+    if (!body || !rideId || sending) return;
+    try {
+      setSending(true);
+      await firestore().collection('rides').doc(rideId).collection('messages').add({ text: body, senderId: profile.uid, senderName: profile.name || '', createdAt: firestore.FieldValue.serverTimestamp() });
+      setDraft('');
+    } catch (error) { Alert.alert('تعذر إرسال الرسالة', error.message || 'تحقق من اتصال الإنترنت.'); }
+    finally { setSending(false); }
+  }
+  return <Modal visible transparent animationType="slide" onRequestClose={onClose}><View style={styles.chatBackdrop}><View style={styles.chatPanel}>
+    <View style={styles.chatHeader}><Text style={styles.chatTitle}>المحادثة</Text><TouchableOpacity onPress={onClose}><Text style={styles.chatClose}>إغلاق</Text></TouchableOpacity></View>
+    <ScrollView style={styles.chatMessages} contentContainerStyle={{paddingVertical:8}}>
+      {messages.length === 0 ? <Text style={styles.note}>لا توجد رسائل بعد. ابدأ المحادثة.</Text> : messages.map(message => <View key={message.id} style={[styles.chatBubble, message.senderId === profile.uid ? styles.myChatBubble : styles.otherChatBubble]}><Text style={styles.chatSender}>{message.senderName || 'مستخدم'}</Text><Text style={styles.chatMessageText}>{message.text}</Text></View>)}
+    </ScrollView>
+    <View style={styles.chatComposer}><TextInput style={styles.chatInput} value={draft} onChangeText={setDraft} placeholder="اكتب رسالتك..." textAlign="right" multiline /><TouchableOpacity style={styles.chatSend} onPress={sendMessage} disabled={sending || !draft.trim()}><Text style={styles.smallButtonText}>{sending ? '...' : 'إرسال'}</Text></TouchableOpacity></View>
+  </View></View></Modal>;
 }
 
 function isRushTimeActive(settings, date = new Date()) {
@@ -56,6 +99,8 @@ export default function App() {
   const [availableRides, setAvailableRides] = useState([]);
   const [driverActiveRide, setDriverActiveRide] = useState(null);
   const [driverLocationStatus, setDriverLocationStatus] = useState('');
+  const [driverCurrentCoordinate, setDriverCurrentCoordinate] = useState(null);
+  const [chatVisible, setChatVisible] = useState(false);
   const [rejectedRideIds, setRejectedRideIds] = useState([]);
   const [alertingRideId, setAlertingRideId] = useState(null);
   const alertPlayer = useAudioPlayer(require('./assets/driver-alert.wav'));
@@ -266,6 +311,12 @@ export default function App() {
           if (cancelled) return;
           const latitude = position.coords.latitude;
           const longitude = position.coords.longitude;
+          const currentCoordinate = [longitude, latitude];
+          setDriverCurrentCoordinate(currentCoordinate);
+          if (driverActiveRide.pickupCoordinate && !driverActiveRide.driverArrived && distanceKmBetween(currentCoordinate, driverActiveRide.pickupCoordinate) <= 0.08) {
+            try { await firestore().collection('rides').doc(driverActiveRide.id).update({ driverArrived: true, driverArrivedAt: firestore.FieldValue.serverTimestamp() }); }
+            catch (arrivalError) { console.log('Driver arrival update error:', arrivalError); }
+          }
           try {
             await firestore().collection('rides').doc(driverActiveRide.id).update({
               driverLocation: { latitude, longitude },
@@ -554,15 +605,18 @@ export default function App() {
         {activeRide ? <View>
           <Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
           {activeRide.status === 'accepted' && <>
+            {activeRide.driverArrived ? <Text style={styles.arrivalNotice}>وصل السائق إلى نقطة الانطلاق</Text> : <Text style={styles.note}>السائق في الطريق إليك...</Text>}
             {activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}
             <Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
+            <View style={styles.contactRow}><TouchableOpacity style={styles.contactButton} onPress={() => setChatVisible(true)}><Text style={styles.smallButtonText}>مراسلة</Text></TouchableOpacity><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(activeRide.driverPhone)}><Text style={styles.smallButtonText}>اتصال</Text></TouchableOpacity></View>
           </>}
           {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
         </View> : <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton]} onPress={requestRide} disabled={loading || fare === null}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب التكسي</Text>}
           </TouchableOpacity>}
       </View> : null}
+      {activeRide && activeRide.status === 'accepted' && chatVisible ? <ChatPanel rideId={activeRide.id} profile={profile} onClose={() => setChatVisible(false)} /> : null}
     </View>;
   }
 
@@ -572,7 +626,9 @@ export default function App() {
       <OpenStreetMapMap selectionTarget={null}
         pickupCoordinate={mapRide && mapRide.pickupCoordinate ? mapRide.pickupCoordinate : null}
         destinationCoordinate={mapRide && mapRide.destinationCoordinate ? mapRide.destinationCoordinate : null}
-        driverCoordinate={null} />
+        driverCoordinate={driverCurrentCoordinate}
+        routeStartCoordinate={driverActiveRide ? driverCurrentCoordinate : null}
+        routeEndCoordinate={driverActiveRide && driverActiveRide.pickupCoordinate ? driverActiveRide.pickupCoordinate : null} />
       <View style={styles.driverMapTop}>
         <Text style={styles.driverMapTitle}>تكسي الأصدقاء - السائق</Text>
         <Text style={styles.driverMapSubtitle}>أهلاً {profile.name}</Text>
@@ -587,6 +643,7 @@ export default function App() {
           <Text style={styles.driverRequestInfo}>من: {driverActiveRide.from}</Text>
           <Text style={styles.driverRequestInfo}>إلى: {driverActiveRide.to}</Text>
           <Text style={styles.driverRequestInfo}>الأجرة: {driverActiveRide.fare} دينار</Text>
+          <View style={styles.contactRow}><TouchableOpacity style={styles.contactButton} onPress={() => setChatVisible(true)}><Text style={styles.smallButtonText}>مراسلة الراكب</Text></TouchableOpacity><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(driverActiveRide.passengerPhone)}><Text style={styles.smallButtonText}>اتصال بالراكب</Text></TouchableOpacity></View>
           <TouchableOpacity style={styles.driverFinishButton} onPress={confirmFinishRide} disabled={loading}><Text style={styles.smallButtonText}>إنهاء المشوار</Text></TouchableOpacity>
           {!!driverLocationStatus && <Text style={styles.driverMapHint}>{driverLocationStatus}</Text>}
         </> : driverRequestRide ? <>
@@ -602,6 +659,7 @@ export default function App() {
           {availableRides.filter(ride => !rejectedRideIds.includes(ride.id)).length > 1 ? <Text style={styles.driverMapHint}>توجد طلبات أخرى بانتظارك.</Text> : null}
         </> : <Text style={styles.driverRequestTitle}>{profile.isAvailable ? 'بانتظار طلبات الركاب...' : 'فعّل استقبال الطلبات حتى تصلك المشاوير.'}</Text>}
       </View>
+      {driverActiveRide && chatVisible ? <ChatPanel rideId={driverActiveRide.id} profile={profile} onClose={() => setChatVisible(false)} /> : null}
     </View>;
   }
 
@@ -651,13 +709,26 @@ const styles = StyleSheet.create({
   searchInput: { width: '100%', backgroundColor: '#fff', borderWidth: 1, borderColor: '#168447', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7, marginTop: 7, fontSize: 14 },
   searchButton: { backgroundColor: '#168447', borderRadius: 8, paddingVertical: 6, paddingHorizontal: 10, alignItems: 'center', marginTop: 5 },
   mapHint: { textAlign: 'center', color: '#555', fontSize: 12, marginTop: 5 },
-  mapBottomPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 10, elevation: 24, maxHeight: '45%', zIndex: 30 },
+  mapBottomPanel: { position: 'absolute', bottom: 76, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 10, elevation: 24, maxHeight: '45%', zIndex: 30 },
   mapRequestButton: { paddingVertical: 10, marginTop: 7, borderRadius: 8 },
+  arrivalNotice: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 16, marginVertical: 7 },
+  contactRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  contactButton: { flex: 1, backgroundColor: '#2375c9', paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
+  chatBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
+  chatPanel: { height: '72%', backgroundColor: '#f5f7f5', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14 },
+  chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ddd' },
+  chatTitle: { fontSize: 18, fontWeight: 'bold', color: '#168447' }, chatClose: { color: '#b83232', fontWeight: 'bold', padding: 6 },
+  chatMessages: { flex: 1 }, chatBubble: { maxWidth: '85%', borderRadius: 12, padding: 9, marginVertical: 5 },
+  myChatBubble: { alignSelf: 'flex-end', backgroundColor: '#d9f1df' }, otherChatBubble: { alignSelf: 'flex-start', backgroundColor: '#fff' },
+  chatSender: { fontSize: 10, color: '#666', marginBottom: 3 }, chatMessageText: { fontSize: 15, color: '#222', textAlign: 'right' },
+  chatComposer: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 8 },
+  chatInput: { flex: 1, minHeight: 42, maxHeight: 90, backgroundColor: '#fff', borderRadius: 9, borderWidth: 1, borderColor: '#ddd', paddingHorizontal: 10, paddingVertical: 7 },
+  chatSend: { backgroundColor: '#168447', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12 },
   driverMapTop: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 12, padding: 10, elevation: 20 },
   driverMapTitle: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 18 },
   driverMapSubtitle: { textAlign: 'center', color: '#444', marginTop: 3, marginBottom: 7 },
   driverAvailabilityButton: { alignSelf: 'center', backgroundColor: '#168447', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 8 },
-  driverMapBottom: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 11, elevation: 24 },
+  driverMapBottom: { position: 'absolute', bottom: 76, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 11, elevation: 24 },
   driverRequestTitle: { textAlign: 'center', color: '#168447', fontSize: 17, fontWeight: 'bold', marginBottom: 6 },
   driverRequestInfo: { textAlign: 'right', color: '#222', fontSize: 13, marginBottom: 4 },
   driverRequestFare: { textAlign: 'right', color: '#222', fontSize: 15, fontWeight: 'bold', marginTop: 2 },
