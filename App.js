@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useAudioPlayer } from 'expo-audio';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
@@ -55,6 +56,9 @@ export default function App() {
   const [availableRides, setAvailableRides] = useState([]);
   const [driverActiveRide, setDriverActiveRide] = useState(null);
   const [driverLocationStatus, setDriverLocationStatus] = useState('');
+  const [rejectedRideIds, setRejectedRideIds] = useState([]);
+  const [alertingRideId, setAlertingRideId] = useState(null);
+  const alertPlayer = useAudioPlayer(require('./assets/driver-alert.wav'));
   const [selectionTarget, setSelectionTarget] = useState('pickup');
   const [showPassengerMap, setShowPassengerMap] = useState(true);
   const [pickupCoordinate, setPickupCoordinate] = useState(null);
@@ -121,6 +125,7 @@ export default function App() {
   const configuredRushSurcharge = Number(pricingSettings.rushSurcharge);
   const rushSurcharge = rushActive && Number.isFinite(configuredRushSurcharge) ? Math.max(0, configuredRushSurcharge) : 0;
   const fare = baseFare === null ? null : baseFare + rushSurcharge;
+  const driverRequestRide = availableRides.find(ride => !rejectedRideIds.includes(ride.id)) || null;
 
   useEffect(() => {
     let unsubscribeProfile = null;
@@ -189,13 +194,24 @@ export default function App() {
   useEffect(() => {
     if (!profile || profile.role !== 'driver' || profile.status !== 'active' || !profile.isAvailable || driverActiveRide) {
       setAvailableRides([]);
+      setAlertingRideId(null);
       return;
     }
+    let firstSnapshot = true;
+    let knownRideIds = new Set();
     const unsubscribe = firestore().collection('rides').where('status', '==', 'searching').limit(20)
-      .onSnapshot(snapshot => setAvailableRides(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }))),
-        error => { console.log('Driver rides listener:', error); Alert.alert('خطأ في تحميل الطلبات', (error.code ? error.code + '\n' : '') + (error.message || 'تحقق من اتصال الإنترنت وقواعد Firestore.')); });
+      .onSnapshot(snapshot => {
+        const rides = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const newRide = firstSnapshot
+          ? rides.find(ride => !rejectedRideIds.includes(ride.id))
+          : rides.find(ride => !knownRideIds.has(ride.id) && !rejectedRideIds.includes(ride.id));
+        firstSnapshot = false;
+        knownRideIds = new Set(rides.map(ride => ride.id));
+        setAvailableRides(rides);
+        if (newRide) setAlertingRideId(current => current || newRide.id);
+      }, error => { console.log('Driver rides listener:', error); Alert.alert('خطأ في تحميل الطلبات', (error.code ? error.code + '\\n' : '') + (error.message || 'تحقق من اتصال الإنترنت وقواعد Firestore.')); });
     return unsubscribe;
-  }, [profile && profile.uid, profile && profile.role, profile && profile.status, profile && profile.isAvailable, driverActiveRide && driverActiveRide.id]);
+  }, [profile && profile.uid, profile && profile.role, profile && profile.status, profile && profile.isAvailable, driverActiveRide && driverActiveRide.id, rejectedRideIds]);
 
   useEffect(() => {
     if (!profile || profile.role !== 'driver' || profile.status !== 'active') {
@@ -212,6 +228,19 @@ export default function App() {
       }, error => console.log('Driver active ride listener:', error));
     return unsubscribe;
   }, [profile && profile.uid, profile && profile.role, profile && profile.status]);
+
+  useEffect(() => {
+    const shouldPlay = !!(profile && profile.role === 'driver' && profile.status === 'active' && profile.isAvailable && !driverActiveRide && alertingRideId);
+    if (shouldPlay) {
+      alertPlayer.loop = true;
+      alertPlayer.volume = 1;
+      alertPlayer.play();
+    } else {
+      alertPlayer.pause();
+      alertPlayer.seekTo(0).catch(error => console.log('Alert sound reset:', error));
+    }
+    return () => { alertPlayer.pause(); };
+  }, [alertingRideId, profile && profile.role, profile && profile.status, profile && profile.isAvailable, driverActiveRide && driverActiveRide.id, alertPlayer]);
 
   useEffect(() => {
     if (!driverActiveRide || !profile || profile.role !== 'driver') {
@@ -362,6 +391,7 @@ export default function App() {
   }
 
   async function acceptRide(ride) {
+    setAlertingRideId(null);
     try {
       setLoading(true);
       const rideRef = firestore().collection('rides').doc(ride.id);
@@ -392,6 +422,12 @@ export default function App() {
       console.log('Accept ride error:', error);
       Alert.alert('لم يتم قبول الطلب', error.message || 'قد يكون سائق آخر قبله بالفعل، أو لديك مشوار آخر غير مكتمل.');
     } finally { setLoading(false); }
+  }
+
+  function rejectRide(ride) {
+    setRejectedRideIds(current => current.includes(ride.id) ? current : [...current, ride.id]);
+    const nextRide = availableRides.find(item => item.id !== ride.id && !rejectedRideIds.includes(item.id));
+    setAlertingRideId(nextRide ? nextRide.id : null);
   }
 
   function confirmFinishRide() {
@@ -530,6 +566,45 @@ export default function App() {
     </View>;
   }
 
+  if (profile.role === 'driver' && profile.status === 'active') {
+    const mapRide = driverActiveRide || driverRequestRide;
+    return <View style={styles.mapScreen}>
+      <OpenStreetMapMap selectionTarget={null}
+        pickupCoordinate={mapRide && mapRide.pickupCoordinate ? mapRide.pickupCoordinate : null}
+        destinationCoordinate={mapRide && mapRide.destinationCoordinate ? mapRide.destinationCoordinate : null}
+        driverCoordinate={null} />
+      <View style={styles.driverMapTop}>
+        <Text style={styles.driverMapTitle}>تكسي الأصدقاء - السائق</Text>
+        <Text style={styles.driverMapSubtitle}>أهلاً {profile.name}</Text>
+        <TouchableOpacity style={[styles.driverAvailabilityButton, profile.isAvailable && styles.availableButton]} onPress={toggleAvailability} disabled={loading}>
+          <Text style={styles.smallButtonText}>{profile.isAvailable ? 'إيقاف استقبال الطلبات' : 'تفعيل استقبال الطلبات'}</Text>
+        </TouchableOpacity>
+      </View>
+      <View style={styles.driverMapBottom}>
+        {driverActiveRide ? <>
+          <Text style={styles.driverRequestTitle}>المشوار الحالي</Text>
+          <Text style={styles.driverRequestInfo}>الراكب: {driverActiveRide.passengerName} | {driverActiveRide.passengerPhone}</Text>
+          <Text style={styles.driverRequestInfo}>من: {driverActiveRide.from}</Text>
+          <Text style={styles.driverRequestInfo}>إلى: {driverActiveRide.to}</Text>
+          <Text style={styles.driverRequestInfo}>الأجرة: {driverActiveRide.fare} دينار</Text>
+          <TouchableOpacity style={styles.driverFinishButton} onPress={confirmFinishRide} disabled={loading}><Text style={styles.smallButtonText}>إنهاء المشوار</Text></TouchableOpacity>
+          {!!driverLocationStatus && <Text style={styles.driverMapHint}>{driverLocationStatus}</Text>}
+        </> : driverRequestRide ? <>
+          <Text style={styles.driverRequestTitle}>طلب جديد من راكب</Text>
+          <Text style={styles.driverRequestInfo}>الراكب: {driverRequestRide.passengerName} | {driverRequestRide.passengerPhone}</Text>
+          <Text style={styles.driverRequestInfo}>من: {driverRequestRide.from}</Text>
+          <Text style={styles.driverRequestInfo}>إلى: {driverRequestRide.to}</Text>
+          <Text style={styles.driverRequestFare}>الأجرة: {driverRequestRide.fare} دينار</Text>
+          <View style={styles.driverDecisionRow}>
+            <TouchableOpacity style={[styles.driverDecisionButton, styles.driverAcceptButton]} onPress={() => acceptRide(driverRequestRide)} disabled={loading}><Text style={styles.smallButtonText}>قبول</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.driverDecisionButton, styles.driverRejectButton]} onPress={() => rejectRide(driverRequestRide)} disabled={loading}><Text style={styles.smallButtonText}>رفض</Text></TouchableOpacity>
+          </View>
+          {availableRides.filter(ride => !rejectedRideIds.includes(ride.id)).length > 1 ? <Text style={styles.driverMapHint}>توجد طلبات أخرى بانتظارك.</Text> : null}
+        </> : <Text style={styles.driverRequestTitle}>{profile.isAvailable ? 'بانتظار طلبات الركاب...' : 'فعّل استقبال الطلبات حتى تصلك المشاوير.'}</Text>}
+      </View>
+    </View>;
+  }
+
   return <ScrollView contentContainerStyle={styles.container}>
     <Text style={styles.logo}>🚕</Text><Text style={styles.title}>تكسي الأصدقاء</Text><Text style={styles.subtitle}>أهلاً {profile.name}</Text>
     {profile.status === 'blocked' ? <Text style={styles.sectionTitle}>حسابك موقوف. راجع الإدارة.</Text>
@@ -578,6 +653,21 @@ const styles = StyleSheet.create({
   mapHint: { textAlign: 'center', color: '#555', fontSize: 12, marginTop: 5 },
   mapBottomPanel: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 10, elevation: 24, maxHeight: '45%', zIndex: 30 },
   mapRequestButton: { paddingVertical: 10, marginTop: 7, borderRadius: 8 },
+  driverMapTop: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 12, padding: 10, elevation: 20 },
+  driverMapTitle: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 18 },
+  driverMapSubtitle: { textAlign: 'center', color: '#444', marginTop: 3, marginBottom: 7 },
+  driverAvailabilityButton: { alignSelf: 'center', backgroundColor: '#168447', paddingVertical: 7, paddingHorizontal: 14, borderRadius: 8 },
+  driverMapBottom: { position: 'absolute', bottom: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 11, elevation: 24 },
+  driverRequestTitle: { textAlign: 'center', color: '#168447', fontSize: 17, fontWeight: 'bold', marginBottom: 6 },
+  driverRequestInfo: { textAlign: 'right', color: '#222', fontSize: 13, marginBottom: 4 },
+  driverRequestFare: { textAlign: 'right', color: '#222', fontSize: 15, fontWeight: 'bold', marginTop: 2 },
+  driverDecisionRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  driverDecisionButton: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
+  driverAcceptButton: { backgroundColor: '#168447' },
+  driverRejectButton: { backgroundColor: '#b83232' },
+  driverFinishButton: { backgroundColor: '#168447', paddingVertical: 8, borderRadius: 8, alignItems: 'center', marginTop: 7 },
+  smallButtonText: { color: '#fff', fontWeight: 'bold', fontSize: 13 },
+  driverMapHint: { textAlign: 'center', color: '#666', fontSize: 11, marginTop: 5 },
    logo: { fontSize: 55, marginBottom: 8 }, title: { fontSize: 29, fontWeight: 'bold', color: '#168447', marginBottom: 5 },
   subtitle: { fontSize: 16, color: '#555', marginBottom: 28 },
   sectionTitle: { width: '100%', textAlign: 'right', fontSize: 18, fontWeight: 'bold', color: '#222', marginTop: 15, marginBottom: 12 },
