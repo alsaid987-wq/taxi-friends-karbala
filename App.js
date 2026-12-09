@@ -313,14 +313,15 @@ export default function App() {
           const longitude = position.coords.longitude;
           const currentCoordinate = [longitude, latitude];
           setDriverCurrentCoordinate(currentCoordinate);
-          if (driverActiveRide.pickupCoordinate && !driverActiveRide.driverArrived && distanceKmBetween(currentCoordinate, driverActiveRide.pickupCoordinate) <= 0.08) {
-            try { await firestore().collection('rides').doc(driverActiveRide.id).update({ driverArrived: true, driverArrivedAt: firestore.FieldValue.serverTimestamp() }); }
-            catch (arrivalError) { console.log('Driver arrival update error:', arrivalError); }
-          }
+          const arrivalFields = driverActiveRide.pickupCoordinate && !driverActiveRide.driverArrived &&
+            distanceKmBetween(currentCoordinate, driverActiveRide.pickupCoordinate) <= 0.08
+            ? { driverArrived: true, driverArrivedAt: firestore.FieldValue.serverTimestamp() }
+            : {};
           try {
             await firestore().collection('rides').doc(driverActiveRide.id).update({
               driverLocation: { latitude, longitude },
-              driverLocationUpdatedAt: firestore.FieldValue.serverTimestamp()
+              driverLocationUpdatedAt: firestore.FieldValue.serverTimestamp(),
+              ...arrivalFields
             });
             if (!cancelled) setDriverLocationStatus('موقعك يُرسل للراكب أثناء المشوار.');
           } catch (error) {
