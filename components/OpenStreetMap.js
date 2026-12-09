@@ -51,8 +51,8 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
     let timer = null;
 
     async function loadRoute() {
-      const routeStart = routeStartCoordinate || pickupCoordinate;
-      const routeEnd = routeEndCoordinate || destinationCoordinate;
+      const routeStart = routeStartCoordinate === undefined ? pickupCoordinate : routeStartCoordinate;
+      const routeEnd = routeEndCoordinate === undefined ? destinationCoordinate : routeEndCoordinate;
       if (!routeStart || !routeEnd) {
         setRouteCoordinates([]);
         setRouteMessage('');
@@ -92,7 +92,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
       }
     }
 
-    if ((routeStartCoordinate || pickupCoordinate) && (routeEndCoordinate || destinationCoordinate)) {
+    if ((routeStartCoordinate === undefined ? pickupCoordinate : routeStartCoordinate) && (routeEndCoordinate === undefined ? destinationCoordinate : routeEndCoordinate)) {
       // Delay requests slightly so rapid map taps do not overload the public demo service.
       timer = setTimeout(loadRoute, 1100);
     } else {
