@@ -36,7 +36,7 @@ const MAP_HTML = [
   '</script></body></html>'
 ].join('');
 
-export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, destinationCoordinate, driverCoordinate, mapCenterCoordinate, onMapSelect, onRouteInfo, onCurrentLocation }) {
+export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, destinationCoordinate, driverCoordinate, routeStartCoordinate, routeEndCoordinate, mapCenterCoordinate, onMapSelect, onRouteInfo, onCurrentLocation }) {
   const webViewRef = useRef(null);
   const pendingUserLocation = useRef(null);
   const webReadyRef = useRef(false);
@@ -51,7 +51,9 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
     let timer = null;
 
     async function loadRoute() {
-      if (!pickupCoordinate || !destinationCoordinate) {
+      const routeStart = routeStartCoordinate || pickupCoordinate;
+      const routeEnd = routeEndCoordinate || destinationCoordinate;
+      if (!routeStart || !routeEnd) {
         setRouteCoordinates([]);
         setRouteMessage('');
         if (onRouteInfo) onRouteInfo(null);
@@ -62,8 +64,8 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
       if (onRouteInfo) onRouteInfo(null);
 
       try {
-        const start = pickupCoordinate.join(',');
-        const end = destinationCoordinate.join(',');
+        const start = routeStart.join(',');
+        const end = routeEnd.join(',');
         const url = 'https://router.project-osrm.org/route/v1/driving/' + start + ';' + end +
           '?overview=full&geometries=geojson';
         const response = await fetch(url, { headers: { 'User-Agent': 'FriendsTaxiKarbala/1.0' } });
@@ -90,7 +92,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
       }
     }
 
-    if (pickupCoordinate && destinationCoordinate) {
+    if ((routeStartCoordinate || pickupCoordinate) && (routeEndCoordinate || destinationCoordinate)) {
       // Delay requests slightly so rapid map taps do not overload the public demo service.
       timer = setTimeout(loadRoute, 1100);
     } else {
@@ -101,7 +103,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [pickupCoordinate, destinationCoordinate, onRouteInfo]);
+  }, [pickupCoordinate, destinationCoordinate, routeStartCoordinate, routeEndCoordinate, onRouteInfo]);
 
   useEffect(() => {
     let cancelled = false;
