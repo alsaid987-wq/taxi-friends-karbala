@@ -1,0 +1,47 @@
+name: Deploy Agora Token Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: workers/agora-token
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Worker dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check Agora certificate secret is configured
+        run: |
+          if [ -z "$AGORA_APP_CERTIFICATE" ]; then
+            echo "Missing GitHub repository secret: AGORA_APP_CERTIFICATE"
+            exit 1
+          fi
+        env:
+          AGORA_APP_CERTIFICATE: ${{ secrets.AGORA_APP_CERTIFICATE }}
+
+      - name: Deploy Worker to Cloudflare
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/agora-token
+          command: deploy
+          secrets: |
+            AGORA_APP_CERTIFICATE
+        env:
+          AGORA_APP_CERTIFICATE: ${{ secrets.AGORA_APP_CERTIFICATE }}
