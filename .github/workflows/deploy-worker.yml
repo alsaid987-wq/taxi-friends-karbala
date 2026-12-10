@@ -2,6 +2,12 @@ name: Deploy Agora Token Worker
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/deploy-worker.yml'
+      - 'workers/agora-token/**'
 
 permissions:
   contents: read
