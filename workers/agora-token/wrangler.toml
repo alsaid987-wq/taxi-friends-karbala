@@ -1,0 +1,11 @@
+name = "taxi-friends-token"
+main = "src/index.js"
+compatibility_date = "2026-12-10"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+AGORA_APP_ID = "88205b3e4bbd460b9361236954446e30"
+FIREBASE_PROJECT_ID = "taxi-friends-karbala"
+
+[secrets]
+required = ["AGORA_APP_CERTIFICATE"]
