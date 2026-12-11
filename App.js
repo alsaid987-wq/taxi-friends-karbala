@@ -102,6 +102,7 @@ export default function App() {
   const [driverLocationStatus, setDriverLocationStatus] = useState('');
   const [driverCurrentCoordinate, setDriverCurrentCoordinate] = useState(null);
   const [chatVisible, setChatVisible] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [alertingRideId, setAlertingRideId] = useState(null);
   const alertPlayer = useAudioPlayer(require('./assets/driver-alert.wav'));
   const [selectionTarget, setSelectionTarget] = useState('pickup');
@@ -164,6 +165,8 @@ export default function App() {
       setSearchingLocation(false);
     }
   }
+  const openChat = () => { setUnreadChatCount(0); setChatVisible(true); };
+  const closeChat = () => { setUnreadChatCount(0); setChatVisible(false); };
   const routeDistanceKm = routeInfo ? Number(routeInfo.distanceKm) : NaN;
   const baseFare = getFare(routeDistanceKm);
   const rushActive = pricingSettings.rushEnabled && isRushTimeActive(pricingSettings);
@@ -171,6 +174,9 @@ export default function App() {
   const rushSurcharge = rushActive && Number.isFinite(configuredRushSurcharge) ? Math.max(0, configuredRushSurcharge) : 0;
   const fare = baseFare === null ? null : baseFare + rushSurcharge;
   const driverRequestRide = availableRides.find(ride => ride.offerDriverId === (profile && profile.uid) && ride.offerExpiresAt && ride.offerExpiresAt.toMillis && ride.offerExpiresAt.toMillis() > Date.now() && !(Array.isArray(ride.rejectedDriverIds) && ride.rejectedDriverIds.includes(profile.uid))) || null;
+  const chatRideId = profile && profile.role === 'passenger'
+    ? (activeRide && activeRide.status === 'accepted' ? activeRide.id : null)
+    : (driverActiveRide && driverActiveRide.id ? driverActiveRide.id : null);
 
   useEffect(() => {
     let unsubscribeProfile = null;
@@ -371,6 +377,25 @@ export default function App() {
     }
     return () => { alertPlayer.pause(); };
   }, [alertingRideId, profile && profile.role, profile && profile.status, profile && profile.isAvailable, driverActiveRide && driverActiveRide.id, alertPlayer]);
+
+  useEffect(() => {
+    if (!chatRideId || !profile || !profile.uid || chatVisible) {
+      setUnreadChatCount(0);
+      return;
+    }
+    const openedAt = Date.now();
+    const unsubscribe = firestore().collection('rides').doc(chatRideId).collection('messages')
+      .orderBy('createdAt', 'asc')
+      .onSnapshot(snapshot => {
+        const unread = snapshot.docs.filter(doc => {
+          const message = doc.data();
+          const sentAt = message.createdAt && message.createdAt.toMillis ? message.createdAt.toMillis() : 0;
+          return message.senderId !== profile.uid && sentAt > openedAt;
+        }).length;
+        setUnreadChatCount(unread);
+      }, error => console.log('Unread messages listener:', error));
+    return unsubscribe;
+  }, [chatRideId, profile && profile.uid, chatVisible]);
 
   useEffect(() => {
     if (!driverActiveRide || !profile || profile.role !== 'driver') {
@@ -709,14 +734,14 @@ export default function App() {
             {activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}
             <Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
-            <View style={styles.contactRow}><TouchableOpacity style={styles.contactButton} onPress={() => setChatVisible(true)}><Text style={styles.smallButtonText}>مراسلة</Text></TouchableOpacity><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(activeRide.driverPhone)}><Text style={styles.smallButtonText}>اتصال</Text></TouchableOpacity></View>
+            <View style={styles.contactRow}><View style={styles.contactButtonWrap}><TouchableOpacity style={styles.contactButton} onPress={openChat}><Text style={styles.smallButtonText}>مراسلة</Text></TouchableOpacity>{unreadChatCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadChatCount}</Text></View> : null}</View><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(activeRide.driverPhone)}><Text style={styles.smallButtonText}>اتصال</Text></TouchableOpacity></View>
           </>}
           {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
         </View> : <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton]} onPress={requestRide} disabled={loading || fare === null}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب التكسي</Text>}
           </TouchableOpacity>}
       </View> : null}
-      {activeRide && activeRide.status === 'accepted' && chatVisible ? <ChatPanel rideId={activeRide.id} profile={profile} onClose={() => setChatVisible(false)} /> : null}
+      {activeRide && activeRide.status === 'accepted' && chatVisible ? <ChatPanel rideId={activeRide.id} profile={profile} onClose={closeChat} /> : null}
     </View>;
   }
 
@@ -743,7 +768,7 @@ export default function App() {
           <Text style={styles.driverRequestInfo}>من: {driverActiveRide.from}</Text>
           <Text style={styles.driverRequestInfo}>إلى: {driverActiveRide.to}</Text>
           <Text style={styles.driverRequestInfo}>الأجرة: {driverActiveRide.fare} دينار</Text>
-          <View style={styles.contactRow}><TouchableOpacity style={styles.contactButton} onPress={() => setChatVisible(true)}><Text style={styles.smallButtonText}>مراسلة الراكب</Text></TouchableOpacity><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(driverActiveRide.passengerPhone)}><Text style={styles.smallButtonText}>اتصال بالراكب</Text></TouchableOpacity></View>
+          <View style={styles.contactRow}><View style={styles.contactButtonWrap}><TouchableOpacity style={styles.contactButton} onPress={openChat}><Text style={styles.smallButtonText}>مراسلة الراكب</Text></TouchableOpacity>{unreadChatCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadChatCount}</Text></View> : null}</View><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(driverActiveRide.passengerPhone)}><Text style={styles.smallButtonText}>اتصال بالراكب</Text></TouchableOpacity></View>
           <TouchableOpacity style={styles.driverFinishButton} onPress={confirmFinishRide} disabled={loading}><Text style={styles.smallButtonText}>إنهاء المشوار</Text></TouchableOpacity>
           {!!driverLocationStatus && <Text style={styles.driverMapHint}>{driverLocationStatus}</Text>}
         </> : driverRequestRide ? <>
@@ -758,7 +783,7 @@ export default function App() {
           </View>
         </> : <Text style={styles.driverRequestTitle}>{profile.isAvailable ? 'بانتظار طلبات الركاب...' : 'فعّل استقبال الطلبات حتى تصلك المشاوير.'}</Text>}
       </View>
-      {driverActiveRide && chatVisible ? <ChatPanel rideId={driverActiveRide.id} profile={profile} onClose={() => setChatVisible(false)} /> : null}
+      {driverActiveRide && chatVisible ? <ChatPanel rideId={driverActiveRide.id} profile={profile} onClose={closeChat} /> : null}
     </View>;
   }
 
@@ -812,6 +837,9 @@ const styles = StyleSheet.create({
   mapRequestButton: { paddingVertical: 10, marginTop: 7, borderRadius: 8 },
   arrivalNotice: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 16, marginVertical: 7 },
   contactRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  contactButtonWrap: { flex: 1, position: 'relative' },
+  unreadBadge: { position: 'absolute', top: -9, right: -7, minWidth: 23, height: 23, paddingHorizontal: 5, borderRadius: 12, backgroundColor: '#e00000', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', zIndex: 5, elevation: 6 },
+  unreadBadgeText: { color: '#fff', fontSize: 12, fontWeight: 'bold', textAlign: 'center' },
   contactButton: { flex: 1, backgroundColor: '#2375c9', paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
   chatBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   chatPanel: { height: '84%', maxHeight: '92%', minHeight: '68%', backgroundColor: '#f5f7f5', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingBottom: 18 },
