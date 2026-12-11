@@ -2,6 +2,16 @@ name: Build Friends Taxi Android APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'App.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'app.json'
+      - 'assets/**'
+      - '.github/workflows/android-apk.yml'
 
 permissions:
   contents: read
