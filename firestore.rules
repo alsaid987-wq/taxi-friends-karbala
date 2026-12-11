@@ -171,7 +171,7 @@ service cloud.firestore {
         && (request.resource.data.rushActive || request.resource.data.rushSurcharge == 0)
         && request.resource.data.searchDeadlineAt is timestamp
         && request.resource.data.searchDeadlineAt > request.time
-        && request.resource.data.searchDeadlineAt <= request.time + duration.value(125, 's')
+        && request.resource.data.searchDeadlineAt <= request.time + duration.value(180, 's')
         && request.resource.data.offerDriverId == null
         && request.resource.data.offerStartedAt == null
         && request.resource.data.offerExpiresAt == null
@@ -206,7 +206,7 @@ service cloud.firestore {
         && request.resource.data.offerStartedAt == request.time
         && request.resource.data.offerExpiresAt is timestamp
         && request.resource.data.offerExpiresAt > request.time
-        && request.resource.data.offerExpiresAt <= request.time + duration.value(10, 's')
+        && request.resource.data.offerExpiresAt <= request.time + duration.value(15, 's')
         && request.resource.data.rejectedDriverIds is list
         && request.resource.data.rejectedDriverIds.hasAll(resource.data.rejectedDriverIds)
         && (resource.data.offerDriverId == null || request.resource.data.rejectedDriverIds.hasAny([resource.data.offerDriverId]))
