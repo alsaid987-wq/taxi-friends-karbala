@@ -734,7 +734,7 @@ export default function App() {
             {activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}
             <Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
-            <View style={styles.contactRow}><View style={styles.contactButtonWrap}><TouchableOpacity style={styles.contactButton} onPress={openChat}><Text style={styles.smallButtonText}>مراسلة</Text></TouchableOpacity>{unreadChatCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadChatCount}</Text></View> : null}</View><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(activeRide.driverPhone)}><Text style={styles.smallButtonText}>اتصال</Text></TouchableOpacity></View>
+            <View style={[styles.contactRow, styles.passengerContactRow]}><View style={styles.contactButtonWrap}><TouchableOpacity style={styles.contactButton} onPress={openChat}><Text style={styles.smallButtonText}>مراسلة</Text></TouchableOpacity>{unreadChatCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadChatCount}</Text></View> : null}</View><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(activeRide.driverPhone)}><Text style={styles.smallButtonText}>اتصال</Text></TouchableOpacity></View>
           </>}
           {activeRide.status === 'searching' && <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton, {backgroundColor:'#b83232'}]} onPress={confirmCancelRide} disabled={loading}><Text style={styles.buttonText}>إلغاء طلب التكسي</Text></TouchableOpacity>}
         </View> : <TouchableOpacity style={[styles.mainButton, styles.mapRequestButton]} onPress={requestRide} disabled={loading || fare === null}>
@@ -837,13 +837,14 @@ const styles = StyleSheet.create({
   mapRequestButton: { paddingVertical: 10, marginTop: 7, borderRadius: 8 },
   arrivalNotice: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 16, marginVertical: 7 },
   contactRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+  passengerContactRow: { transform: [{ translateY: -35 }] },
   contactButtonWrap: { flex: 1, position: 'relative' },
   unreadBadge: { position: 'absolute', top: -9, right: -7, minWidth: 23, height: 23, paddingHorizontal: 5, borderRadius: 12, backgroundColor: '#e00000', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', zIndex: 5, elevation: 6 },
   unreadBadgeText: { color: '#fff', fontSize: 12, fontWeight: 'bold', textAlign: 'center' },
   contactButton: { flex: 1, backgroundColor: '#2375c9', paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
   chatBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   chatPanel: { height: '84%', maxHeight: '92%', minHeight: '68%', marginBottom: 20, backgroundColor: '#f5f7f5', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingBottom: 18 },
-  passengerChatPanel: { transform: [{ translateY: -30 }] },
+  passengerChatPanel: { transform: [{ translateY: -80 }] },
   chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ddd' },
   chatTitle: { fontSize: 18, fontWeight: 'bold', color: '#168447' }, chatClose: { color: '#b83232', fontWeight: 'bold', padding: 6 },
   chatMessages: { flex: 1 }, chatBubble: { maxWidth: '85%', borderRadius: 12, padding: 9, marginVertical: 5 },
