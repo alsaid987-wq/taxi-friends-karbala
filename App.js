@@ -51,7 +51,7 @@ function ChatPanel({ rideId, profile, onClose }) {
     } catch (error) { Alert.alert('تعذر إرسال الرسالة', error.message || 'تحقق من اتصال الإنترنت.'); }
     finally { setSending(false); }
   }
-  return <Modal visible transparent animationType="slide" onRequestClose={onClose}><KeyboardAvoidingView style={styles.chatBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}><View style={styles.chatPanel}>
+  return <Modal visible transparent animationType="slide" onRequestClose={onClose}><KeyboardAvoidingView style={styles.chatBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}><View style={[styles.chatPanel, profile.role === 'passenger' && styles.passengerChatPanel]}>
     <View style={styles.chatHeader}><Text style={styles.chatTitle}>المحادثة</Text><TouchableOpacity onPress={onClose}><Text style={styles.chatClose}>إغلاق</Text></TouchableOpacity></View>
     <ScrollView style={styles.chatMessages} contentContainerStyle={{paddingVertical:8}} keyboardShouldPersistTaps="handled">
       {messages.length === 0 ? <Text style={styles.note}>لا توجد رسائل بعد. ابدأ المحادثة.</Text> : messages.map(message => <View key={message.id} style={[styles.chatBubble, message.senderId === profile.uid ? styles.myChatBubble : styles.otherChatBubble]}><Text style={styles.chatSender}>{message.senderName || 'مستخدم'}</Text><Text style={styles.chatMessageText}>{message.text}</Text></View>)}
@@ -843,6 +843,7 @@ const styles = StyleSheet.create({
   contactButton: { flex: 1, backgroundColor: '#2375c9', paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
   chatBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   chatPanel: { height: '84%', maxHeight: '92%', minHeight: '68%', marginBottom: 20, backgroundColor: '#f5f7f5', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingBottom: 18 },
+  passengerChatPanel: { marginBottom: 55 },
   chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ddd' },
   chatTitle: { fontSize: 18, fontWeight: 'bold', color: '#168447' }, chatClose: { color: '#b83232', fontWeight: 'bold', padding: 6 },
   chatMessages: { flex: 1 }, chatBubble: { maxWidth: '85%', borderRadius: 12, padding: 9, marginVertical: 5 },
