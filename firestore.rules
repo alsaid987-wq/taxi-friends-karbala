@@ -121,13 +121,17 @@ service cloud.firestore {
           'passengerId', 'passengerName', 'passengerPhone', 'from',
           'to', 'fare', 'status', 'driverId', 'createdAt',
           'pickupCoordinate', 'destinationCoordinate', 'routeDistanceKm',
-          'routeDurationMinutes', 'baseFare', 'rushSurcharge', 'rushActive'
+          'routeDurationMinutes', 'baseFare', 'rushSurcharge', 'rushActive',
+          'searchDeadlineAt', 'offerDriverId', 'offerStartedAt', 'offerExpiresAt',
+          'rejectedDriverIds', 'offerCount'
         ])
         && request.resource.data.keys().hasOnly([
           'passengerId', 'passengerName', 'passengerPhone', 'from',
           'to', 'fare', 'status', 'driverId', 'createdAt',
           'pickupCoordinate', 'destinationCoordinate', 'routeDistanceKm',
-          'routeDurationMinutes', 'baseFare', 'rushSurcharge', 'rushActive'
+          'routeDurationMinutes', 'baseFare', 'rushSurcharge', 'rushActive',
+          'searchDeadlineAt', 'offerDriverId', 'offerStartedAt', 'offerExpiresAt',
+          'rejectedDriverIds', 'offerCount'
         ])
         && request.resource.data.passengerId == request.auth.uid
         && myUser().role == 'passenger'
@@ -165,6 +169,15 @@ service cloud.firestore {
         && request.resource.data.fare is number
         && request.resource.data.fare == request.resource.data.baseFare + request.resource.data.rushSurcharge
         && (request.resource.data.rushActive || request.resource.data.rushSurcharge == 0)
+        && request.resource.data.searchDeadlineAt is timestamp
+        && request.resource.data.searchDeadlineAt > request.time
+        && request.resource.data.searchDeadlineAt <= request.time + duration.value(125, 's')
+        && request.resource.data.offerDriverId == null
+        && request.resource.data.offerStartedAt == null
+        && request.resource.data.offerExpiresAt == null
+        && request.resource.data.rejectedDriverIds is list
+        && request.resource.data.rejectedDriverIds.size() == 0
+        && request.resource.data.offerCount == 0
         && request.resource.data.createdAt == request.time;
 
       allow read: if signedIn()
@@ -178,6 +191,55 @@ service cloud.firestore {
           )
         );
 
+      // Sequential dispatch: only one approved available driver may own the offer.
+      allow update: if (
+        signedIn()
+        && isApprovedAvailableDriver()
+        && resource.data.status == 'searching'
+        && request.resource.data.status == 'searching'
+        && resource.data.driverId == null
+        && request.resource.data.driverId == null
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'offerDriverId', 'offerStartedAt', 'offerExpiresAt', 'rejectedDriverIds', 'offerCount'
+        ])
+        && request.resource.data.offerDriverId == request.auth.uid
+        && request.resource.data.offerStartedAt == request.time
+        && request.resource.data.offerExpiresAt is timestamp
+        && request.resource.data.offerExpiresAt > request.time
+        && request.resource.data.offerExpiresAt <= request.time + duration.value(10, 's')
+        && request.resource.data.rejectedDriverIds is list
+        && request.resource.data.rejectedDriverIds.hasAll(resource.data.rejectedDriverIds)
+        && (resource.data.offerDriverId == null || request.resource.data.rejectedDriverIds.hasAny([resource.data.offerDriverId]))
+        && !request.resource.data.rejectedDriverIds.hasAny([request.auth.uid])
+        && request.resource.data.offerCount == resource.data.offerCount + 1
+        && (!resource.data.keys().hasAny(['offerExpiresAt']) || resource.data.offerExpiresAt == null || resource.data.offerExpiresAt <= request.time)
+      ) || (
+        // The offered driver can reject and release the ride for the next driver.
+        signedIn()
+        && isApprovedAvailableDriver()
+        && resource.data.status == 'searching'
+        && request.resource.data.status == 'searching'
+        && resource.data.offerDriverId == request.auth.uid
+        && request.resource.data.offerDriverId == null
+        && request.resource.data.offerStartedAt == null
+        && request.resource.data.offerExpiresAt == null
+        && request.resource.data.rejectedDriverIds is list
+        && request.resource.data.rejectedDriverIds.hasAll(resource.data.rejectedDriverIds)
+        && request.resource.data.rejectedDriverIds.hasAny([request.auth.uid])
+        && request.resource.data.offerCount == resource.data.offerCount
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'offerDriverId', 'offerStartedAt', 'offerExpiresAt', 'rejectedDriverIds'
+        ])
+      ) || (
+        // The passenger or an available driver can close the search after two minutes.
+        signedIn()
+        && (resource.data.passengerId == request.auth.uid || isApprovedAvailableDriver())
+        && resource.data.status == 'searching'
+        && request.resource.data.status == 'no_driver'
+        && resource.data.searchDeadlineAt <= request.time
+        && request.resource.data.noDriverAt == request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'noDriverAt'])
+      ) || (
       // A driver may accept a searching ride, or update only their live location on their accepted ride.
       allow update: if (
         signedIn()
@@ -185,9 +247,15 @@ service cloud.firestore {
         && request.resource.data.status == 'accepted'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'driverId', 'driverName', 'driverPhone', 'driverCar',
-          'driverCarModel', 'driverCarColor', 'driverPlate', 'driverPhotoData', 'acceptedAt'
+          'driverCarModel', 'driverCarColor', 'driverPlate', 'driverPhotoData', 'acceptedAt',
+          'offerDriverId', 'offerStartedAt', 'offerExpiresAt'
         ])
         && isApprovedAvailableDriver()
+        && resource.data.offerDriverId == request.auth.uid
+        && resource.data.offerExpiresAt > request.time
+        && request.resource.data.offerDriverId == null
+        && request.resource.data.offerStartedAt == null
+        && request.resource.data.offerExpiresAt == null
         && request.resource.data.driverId == request.auth.uid
         && request.resource.data.driverName == myUser().name
         && request.resource.data.driverPhone == myUser().phone
