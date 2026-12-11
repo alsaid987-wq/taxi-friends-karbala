@@ -843,7 +843,7 @@ const styles = StyleSheet.create({
   contactButton: { flex: 1, backgroundColor: '#2375c9', paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
   chatBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
   chatPanel: { height: '84%', maxHeight: '92%', minHeight: '68%', marginBottom: 20, backgroundColor: '#f5f7f5', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingBottom: 18 },
-  passengerChatPanel: { marginBottom: 30 },
+  passengerChatPanel: { transform: [{ translateY: -30 }] },
   chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ddd' },
   chatTitle: { fontSize: 18, fontWeight: 'bold', color: '#168447' }, chatClose: { color: '#b83232', fontWeight: 'bold', padding: 6 },
   chatMessages: { flex: 1 }, chatBubble: { maxWidth: '85%', borderRadius: 12, padding: 9, marginVertical: 5 },
