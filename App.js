@@ -242,7 +242,7 @@ export default function App() {
                   status: 'no_driver', noDriverAt: firestore.FieldValue.serverTimestamp()
                 });
               } catch (error) { console.log('Passenger search timeout:', error); }
-            }, Math.max(0, current.searchDeadlineAt.toMillis() - Date.now()));
+            }, Math.max(0, current.searchDeadlineAt.toMillis() - Date.now() + 1000));
           }
           return;
         }
