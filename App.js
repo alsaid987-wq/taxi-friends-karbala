@@ -744,7 +744,6 @@ export default function App() {
             <TouchableOpacity style={[styles.driverDecisionButton, styles.driverAcceptButton]} onPress={() => acceptRide(driverRequestRide)} disabled={loading}><Text style={styles.smallButtonText}>قبول</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.driverDecisionButton, styles.driverRejectButton]} onPress={() => rejectRide(driverRequestRide)} disabled={loading}><Text style={styles.smallButtonText}>رفض</Text></TouchableOpacity>
           </View>
-          {availableRides.filter(ride => !rejectedRideIds.includes(ride.id)).length > 1 ? <Text style={styles.driverMapHint}>توجد طلبات أخرى بانتظارك.</Text> : null}
         </> : <Text style={styles.driverRequestTitle}>{profile.isAvailable ? 'بانتظار طلبات الركاب...' : 'فعّل استقبال الطلبات حتى تصلك المشاوير.'}</Text>}
       </View>
       {driverActiveRide && chatVisible ? <ChatPanel rideId={driverActiveRide.id} profile={profile} onClose={() => setChatVisible(false)} /> : null}
