@@ -96,12 +96,12 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeRide, setActiveRide] = useState(null);
+  const [lastNoDriverRideId, setLastNoDriverRideId] = useState(null);
   const [availableRides, setAvailableRides] = useState([]);
   const [driverActiveRide, setDriverActiveRide] = useState(null);
   const [driverLocationStatus, setDriverLocationStatus] = useState('');
   const [driverCurrentCoordinate, setDriverCurrentCoordinate] = useState(null);
   const [chatVisible, setChatVisible] = useState(false);
-  const [rejectedRideIds, setRejectedRideIds] = useState([]);
   const [alertingRideId, setAlertingRideId] = useState(null);
   const alertPlayer = useAudioPlayer(require('./assets/driver-alert.wav'));
   const [selectionTarget, setSelectionTarget] = useState('pickup');
@@ -170,7 +170,7 @@ export default function App() {
   const configuredRushSurcharge = Number(pricingSettings.rushSurcharge);
   const rushSurcharge = rushActive && Number.isFinite(configuredRushSurcharge) ? Math.max(0, configuredRushSurcharge) : 0;
   const fare = baseFare === null ? null : baseFare + rushSurcharge;
-  const driverRequestRide = availableRides.find(ride => !rejectedRideIds.includes(ride.id)) || null;
+  const driverRequestRide = availableRides.find(ride => ride.offerDriverId === (profile && profile.uid) && ride.offerExpiresAt && ride.offerExpiresAt.toMillis && ride.offerExpiresAt.toMillis() > Date.now() && !(Array.isArray(ride.rejectedDriverIds) && ride.rejectedDriverIds.includes(profile.uid))) || null;
 
   useEffect(() => {
     let unsubscribeProfile = null;
@@ -206,24 +206,35 @@ export default function App() {
 
   useEffect(() => {
     if (!profile || profile.role !== 'passenger') return;
-    const unsubscribe = firestore().collection('settings').doc('pricing').onSnapshot(snapshot => {
-      if (snapshot.exists) {
-        const data = snapshot.data() || {};
-        setPricingSettings({
-          rushEnabled: data.rushEnabled !== false,
-          rushMonths: Array.isArray(data.rushMonths) ? data.rushMonths : [1,2,3,4,5,6,10,11,12],
-          rushDailyPeriods: Array.isArray(data.rushDailyPeriods) ? data.rushDailyPeriods : [
-            {start:'07:00',end:'08:45'},{start:'12:30',end:'15:00'}
-          ],
-          thursdayNightEnabled: data.thursdayNightEnabled !== false,
-          thursdayNightStart: data.thursdayNightStart || '17:00',
-          thursdayNightEnd: data.thursdayNightEnd || '22:00',
-          rushSurcharge: Number.isFinite(Number(data.rushSurcharge)) ? Number(data.rushSurcharge) : 1000
-        });
-      }
-    }, error => console.log('Pricing settings listener:', error));
-    return unsubscribe;
-  }, [profile && profile.uid, profile && profile.role]);
+    let timeout = null;
+    const unsubscribe = firestore().collection('rides').where('passengerId', '==', profile.uid).limit(20)
+      .onSnapshot(snapshot => {
+        const rides = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const current = rides.find(item => item.status === 'searching' || item.status === 'accepted');
+        if (timeout) { clearTimeout(timeout); timeout = null; }
+        if (current) {
+          setActiveRide(current);
+          if (current.status === 'searching' && current.searchDeadlineAt && current.searchDeadlineAt.toMillis) {
+            timeout = setTimeout(async () => {
+              try {
+                await firestore().collection('rides').doc(current.id).update({
+                  status: 'no_driver', noDriverAt: firestore.FieldValue.serverTimestamp()
+                });
+              } catch (error) { console.log('Passenger search timeout:', error); }
+            }, Math.max(0, current.searchDeadlineAt.toMillis() - Date.now()));
+          }
+          return;
+        }
+        setActiveRide(null);
+        const noDriver = rides.filter(item => item.status === 'no_driver')
+          .sort((a,b) => (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0))[0];
+        if (noDriver && noDriver.id !== lastNoDriverRideId) {
+          setLastNoDriverRideId(noDriver.id);
+          Alert.alert('لم نعثر على سائق', 'لم يتوفر سائق خلال دقيقتين. يمكنك المحاولة مرة أخرى.');
+        }
+      }, error => console.log('Passenger rides listener:', error));
+    return () => { if (timeout) clearTimeout(timeout); unsubscribe(); };
+  }, [profile && profile.uid, profile && profile.role, lastNoDriverRideId]);
 
   useEffect(() => {
     if (!profile || profile.role !== 'passenger') return;
@@ -238,25 +249,87 @@ export default function App() {
 
   useEffect(() => {
     if (!profile || profile.role !== 'driver' || profile.status !== 'active' || !profile.isAvailable || driverActiveRide) {
-      setAvailableRides([]);
-      setAlertingRideId(null);
-      return;
+      setAvailableRides([]); setAlertingRideId(null); return;
     }
-    let firstSnapshot = true;
-    let knownRideIds = new Set();
-    const unsubscribe = firestore().collection('rides').where('status', '==', 'searching').limit(20)
-      .onSnapshot(snapshot => {
-        const rides = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        const newRide = firstSnapshot
-          ? rides.find(ride => !rejectedRideIds.includes(ride.id))
-          : rides.find(ride => !knownRideIds.has(ride.id) && !rejectedRideIds.includes(ride.id));
-        firstSnapshot = false;
-        knownRideIds = new Set(rides.map(ride => ride.id));
-        setAvailableRides(rides);
-        if (newRide) setAlertingRideId(current => current || newRide.id);
-      }, error => { console.log('Driver rides listener:', error); Alert.alert('خطأ في تحميل الطلبات', (error.code ? error.code + '\\n' : '') + (error.message || 'تحقق من اتصال الإنترنت وقواعد Firestore.')); });
-    return unsubscribe;
-  }, [profile && profile.uid, profile && profile.role, profile && profile.status, profile && profile.isAvailable, driverActiveRide && driverActiveRide.id, rejectedRideIds]);
+    let alive=true, latestRides=[], localOfferId=null, dispatching=false, rerun=false;
+    const timers=new Map(), claiming=new Set();
+    const scheduleAt=(id,when)=>{
+      const old=timers.get(id); if(old)clearTimeout(old);
+      timers.set(id,setTimeout(()=>{
+        timers.delete(id);
+        if(localOfferId===id){localOfferId=null;setAlertingRideId(null);}
+        processRides();
+      },Math.max(50,when-Date.now()+100)));
+    };
+    const tryClaim=async id=>{
+      if(claiming.has(id))return false;
+      claiming.add(id);let claimed=false;
+      try{
+        await firestore().runTransaction(async tx=>{
+          claimed=false;
+          const rr=firestore().collection('rides').doc(id),ur=firestore().collection('users').doc(profile.uid);
+          const rs=await tx.get(rr),us=await tx.get(ur);
+          if(!rs.exists||!us.exists)return;
+          const ride=rs.data(),user=us.data();
+          if(ride.status!=='searching'||user.role!=='driver'||user.status!=='active'||user.isAvailable!==true||user.activeRideId)return;
+          const now=Date.now(),deadline=ride.searchDeadlineAt?.toMillis?ride.searchDeadlineAt.toMillis():0;
+          if(deadline&&now>=deadline){tx.update(rr,{status:'no_driver',noDriverAt:firestore.FieldValue.serverTimestamp()});return;}
+          const expiry=ride.offerExpiresAt?.toMillis?ride.offerExpiresAt.toMillis():0;
+          if(ride.offerDriverId&&expiry>now)return;
+          const rejected=Array.isArray(ride.rejectedDriverIds)?[...ride.rejectedDriverIds]:[];
+          if(ride.offerDriverId&&!rejected.includes(ride.offerDriverId))rejected.push(ride.offerDriverId);
+          if(rejected.includes(profile.uid))return;
+          tx.update(rr,{offerDriverId:profile.uid,offerStartedAt:firestore.FieldValue.serverTimestamp(),
+            offerExpiresAt:firestore.Timestamp.fromMillis(now+7000),rejectedDriverIds:rejected,
+            offerCount:(Number(ride.offerCount)||0)+1});
+          claimed=true;
+        });
+      }catch(error){console.log('Claim offer error:',error);}
+      finally{claiming.delete(id);}
+      return claimed;
+    };
+    const processRides=async()=>{
+      if(!alive)return;
+      if(dispatching){rerun=true;return;}
+      dispatching=true;
+      try{
+        if(localOfferId)return;
+        const now=Date.now();
+        for(const ride of latestRides){
+          if(!alive||localOfferId)break;
+          if(ride.status!=='searching')continue;
+          const deadline=ride.searchDeadlineAt?.toMillis?ride.searchDeadlineAt.toMillis():0;
+          if(deadline&&deadline<=now){
+            try{await firestore().runTransaction(async tx=>{
+              const ref=firestore().collection('rides').doc(ride.id),snap=await tx.get(ref);
+              if(snap.exists&&snap.data().status==='searching'&&snap.data().searchDeadlineAt?.toMillis&&snap.data().searchDeadlineAt.toMillis()<=Date.now())
+                tx.update(ref,{status:'no_driver',noDriverAt:firestore.FieldValue.serverTimestamp()});
+            });}catch(error){console.log('No-driver timeout:',error);}
+            continue;
+          }
+          const expiry=ride.offerExpiresAt?.toMillis?ride.offerExpiresAt.toMillis():0;
+          if(ride.offerDriverId&&expiry>now){scheduleAt(ride.id,deadline?Math.min(expiry,deadline):expiry);continue;}
+          if(deadline)scheduleAt(ride.id,deadline);
+          if(await tryClaim(ride.id)){localOfferId=ride.id;setAlertingRideId(ride.id);scheduleAt(ride.id,Date.now()+7000);break;}
+        }
+        if(alive&&!localOfferId)setAlertingRideId(null);
+      }finally{
+        dispatching=false;
+        if(rerun&&alive){rerun=false;setTimeout(()=>processRides(),0);}
+      }
+    };
+    const unsubscribe=firestore().collection('rides').where('status','==','searching').limit(30)
+      .onSnapshot(snapshot=>{
+        latestRides=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).sort((a,b)=>
+          (a.createdAt?.toMillis?a.createdAt.toMillis():0)-(b.createdAt?.toMillis?b.createdAt.toMillis():0));
+        setAvailableRides(latestRides);
+        const own=latestRides.find(ride=>ride.offerDriverId===profile.uid&&ride.offerExpiresAt?.toMillis&&ride.offerExpiresAt.toMillis()>Date.now());
+        localOfferId=own?own.id:null;
+        if(own){setAlertingRideId(own.id);scheduleAt(own.id,own.offerExpiresAt.toMillis());}else setAlertingRideId(null);
+        processRides();
+      },error=>{console.log('Driver rides listener:',error);Alert.alert('خطأ في تحميل الطلبات',(error.code?error.code+'\\n':'')+(error.message||'تحقق من اتصال الإنترنت وقواعد Firestore.'));});
+    return ()=>{alive=false;unsubscribe();timers.forEach(timer=>clearTimeout(timer));timers.clear();};
+  },[profile&&profile.uid,profile&&profile.role,profile&&profile.status,profile&&profile.isAvailable,driverActiveRide&&driverActiveRide.id]);
 
   useEffect(() => {
     if (!profile || profile.role !== 'driver' || profile.status !== 'active') {
@@ -414,7 +487,15 @@ export default function App() {
         baseFare: baseFare,
         rushSurcharge: rushSurcharge,
         rushActive: rushActive,
-        status: 'searching', driverId: null, createdAt: firestore.FieldValue.serverTimestamp() });
+        status: 'searching',
+        driverId: null,
+        searchDeadlineAt: firestore.Timestamp.fromMillis(Date.now() + 120000),
+        offerDriverId: null,
+        offerStartedAt: null,
+        offerExpiresAt: null,
+        rejectedDriverIds: [],
+        offerCount: 0,
+        createdAt: firestore.FieldValue.serverTimestamp() });
       Alert.alert('تم إرسال الطلب', 'سيظهر طلبك للسائقين المعتمدين والمتاحين.');
     } catch (error) { console.log('Request ride error:', error); Alert.alert('تعذر إرسال الطلب', error.message || 'تحقق من اتصال الإنترنت.'); }
     finally { setLoading(false); }
@@ -451,22 +532,20 @@ export default function App() {
       await firestore().runTransaction(async transaction => {
         const rideSnapshot = await transaction.get(rideRef);
         const userSnapshot = await transaction.get(userRef);
-        if (!rideSnapshot.exists || rideSnapshot.data().status !== 'searching') {
-          throw new Error('هذا الطلب لم يعد متاحاً.');
-        }
-        if (!userSnapshot.exists || userSnapshot.data().role !== 'driver' ||
-            userSnapshot.data().status !== 'active' || userSnapshot.data().isAvailable !== true) {
+        const currentRide=rideSnapshot.exists?rideSnapshot.data():null;
+        const expiry=currentRide&&currentRide.offerExpiresAt?.toMillis?currentRide.offerExpiresAt.toMillis():0;
+        if(!currentRide||currentRide.status!=='searching'||currentRide.offerDriverId!==profile.uid||expiry<=Date.now()||
+          (Array.isArray(currentRide.rejectedDriverIds)&&currentRide.rejectedDriverIds.includes(profile.uid)))
+          throw new Error('انتهت مهلة هذا الطلب أو انتقل إلى سائق آخر.');
+        if(!userSnapshot.exists||userSnapshot.data().role!=='driver'||userSnapshot.data().status!=='active'||userSnapshot.data().isAvailable!==true)
           throw new Error('حساب السائق غير مؤهل لاستقبال الطلبات.');
-        }
-        if (userSnapshot.data().activeRideId) {
-          throw new Error('لديك مشوار آخر لم يكتمل بعد.');
-        }
-        transaction.update(userRef, { activeRideId: ride.id });
-        transaction.update(rideRef, {
-          status: 'accepted', driverId: profile.uid,
-          driverName: profile.name, driverPhone: profile.phone, driverCar: profile.car, driverCarModel: profile.carModel,
-          driverCarColor: profile.carColor, driverPlate: profile.plate,
-          driverPhotoData: profile.profilePhotoData || '', acceptedAt: firestore.FieldValue.serverTimestamp()
+        if(userSnapshot.data().activeRideId)throw new Error('لديك مشوار آخر لم يكتمل بعد.');
+        transaction.update(userRef,{activeRideId:ride.id});
+        transaction.update(rideRef,{
+          status:'accepted',driverId:profile.uid,driverName:profile.name,driverPhone:profile.phone,
+          driverCar:profile.car,driverCarModel:profile.carModel,driverCarColor:profile.carColor,driverPlate:profile.plate,
+          driverPhotoData:profile.profilePhotoData||'',acceptedAt:firestore.FieldValue.serverTimestamp(),
+          offerDriverId:null,offerStartedAt:null,offerExpiresAt:null
         });
       });
       Alert.alert('تم قبول الطلب', 'تم إسناد المشوار إلى حسابك.');
@@ -476,10 +555,18 @@ export default function App() {
     } finally { setLoading(false); }
   }
 
-  function rejectRide(ride) {
-    setRejectedRideIds(current => current.includes(ride.id) ? current : [...current, ride.id]);
-    const nextRide = availableRides.find(item => item.id !== ride.id && !rejectedRideIds.includes(item.id));
-    setAlertingRideId(nextRide ? nextRide.id : null);
+  async function rejectRide(ride) {
+    setAlertingRideId(null);
+    try{
+      const ref=firestore().collection('rides').doc(ride.id);
+      await firestore().runTransaction(async tx=>{
+        const snap=await tx.get(ref);
+        if(!snap.exists||snap.data().status!=='searching'||snap.data().offerDriverId!==profile.uid)return;
+        const rejected=Array.isArray(snap.data().rejectedDriverIds)?[...snap.data().rejectedDriverIds]:[];
+        if(!rejected.includes(profile.uid))rejected.push(profile.uid);
+        tx.update(ref,{rejectedDriverIds:rejected,offerDriverId:null,offerStartedAt:null,offerExpiresAt:null});
+      });
+    }catch(error){console.log('Reject ride error:',error);Alert.alert('تعذر رفض الطلب',error.message||'حاول مرة أخرى.');}
   }
 
   function confirmFinishRide() {
