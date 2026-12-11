@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useAudioPlayer } from 'expo-audio';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image, Modal, Linking } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Alert, ActivityIndicator, Image, Modal, Linking, KeyboardAvoidingView, Platform } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import firestore from '@react-native-firebase/firestore';
 import * as Location from 'expo-location';
@@ -51,13 +51,13 @@ function ChatPanel({ rideId, profile, onClose }) {
     } catch (error) { Alert.alert('تعذر إرسال الرسالة', error.message || 'تحقق من اتصال الإنترنت.'); }
     finally { setSending(false); }
   }
-  return <Modal visible transparent animationType="slide" onRequestClose={onClose}><View style={styles.chatBackdrop}><View style={styles.chatPanel}>
+  return <Modal visible transparent animationType="slide" onRequestClose={onClose}><KeyboardAvoidingView style={styles.chatBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} keyboardVerticalOffset={0}><View style={styles.chatPanel}>
     <View style={styles.chatHeader}><Text style={styles.chatTitle}>المحادثة</Text><TouchableOpacity onPress={onClose}><Text style={styles.chatClose}>إغلاق</Text></TouchableOpacity></View>
-    <ScrollView style={styles.chatMessages} contentContainerStyle={{paddingVertical:8}}>
+    <ScrollView style={styles.chatMessages} contentContainerStyle={{paddingVertical:8}} keyboardShouldPersistTaps="handled">
       {messages.length === 0 ? <Text style={styles.note}>لا توجد رسائل بعد. ابدأ المحادثة.</Text> : messages.map(message => <View key={message.id} style={[styles.chatBubble, message.senderId === profile.uid ? styles.myChatBubble : styles.otherChatBubble]}><Text style={styles.chatSender}>{message.senderName || 'مستخدم'}</Text><Text style={styles.chatMessageText}>{message.text}</Text></View>)}
     </ScrollView>
-    <View style={styles.chatComposer}><TextInput style={styles.chatInput} value={draft} onChangeText={setDraft} placeholder="اكتب رسالتك..." textAlign="right" multiline /><TouchableOpacity style={styles.chatSend} onPress={sendMessage} disabled={sending || !draft.trim()}><Text style={styles.smallButtonText}>{sending ? '...' : 'إرسال'}</Text></TouchableOpacity></View>
-  </View></View></Modal>;
+    <View style={styles.chatComposer}><TextInput style={styles.chatInput} value={draft} onChangeText={setDraft} placeholder="اكتب رسالتك هنا..." textAlign="right" multiline blurOnSubmit={false} returnKeyType="send" /><TouchableOpacity style={styles.chatSend} onPress={sendMessage} disabled={sending || !draft.trim()} accessibilityRole="button" accessibilityLabel="إرسال الرسالة"><Text style={styles.smallButtonText}>{sending ? '...' : 'إرسال'}</Text></TouchableOpacity></View>
+  </View></KeyboardAvoidingView></Modal>;
 }
 
 function isRushTimeActive(settings, date = new Date()) {
@@ -814,15 +814,15 @@ const styles = StyleSheet.create({
   contactRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   contactButton: { flex: 1, backgroundColor: '#2375c9', paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
   chatBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' },
-  chatPanel: { height: '72%', backgroundColor: '#f5f7f5', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14 },
+  chatPanel: { height: '84%', maxHeight: '92%', minHeight: '68%', backgroundColor: '#f5f7f5', borderTopLeftRadius: 18, borderTopRightRadius: 18, padding: 14, paddingBottom: 18 },
   chatHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#ddd' },
   chatTitle: { fontSize: 18, fontWeight: 'bold', color: '#168447' }, chatClose: { color: '#b83232', fontWeight: 'bold', padding: 6 },
   chatMessages: { flex: 1 }, chatBubble: { maxWidth: '85%', borderRadius: 12, padding: 9, marginVertical: 5 },
   myChatBubble: { alignSelf: 'flex-end', backgroundColor: '#d9f1df' }, otherChatBubble: { alignSelf: 'flex-start', backgroundColor: '#fff' },
   chatSender: { fontSize: 10, color: '#666', marginBottom: 3 }, chatMessageText: { fontSize: 15, color: '#222', textAlign: 'right' },
-  chatComposer: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 8 },
-  chatInput: { flex: 1, minHeight: 42, maxHeight: 90, backgroundColor: '#fff', borderRadius: 9, borderWidth: 1, borderColor: '#ddd', paddingHorizontal: 10, paddingVertical: 7 },
-  chatSend: { backgroundColor: '#168447', borderRadius: 8, paddingHorizontal: 14, paddingVertical: 12 },
+  chatComposer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingTop: 10, paddingBottom: 4, backgroundColor: '#f5f7f5' },
+  chatInput: { flex: 1, minHeight: 48, maxHeight: 100, backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#168447', paddingHorizontal: 12, paddingVertical: 9, fontSize: 16, textAlignVertical: 'center' },
+  chatSend: { minWidth: 76, minHeight: 48, backgroundColor: '#168447', borderRadius: 10, paddingHorizontal: 16, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
   driverMapTop: { position: 'absolute', top: 12, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.96)', borderRadius: 12, padding: 10, elevation: 20 },
   driverMapTitle: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 18 },
   driverMapSubtitle: { textAlign: 'center', color: '#444', marginTop: 3, marginBottom: 7 },
