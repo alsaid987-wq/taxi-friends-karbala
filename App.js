@@ -228,10 +228,12 @@ export default function App() {
   useEffect(() => {
     if (!profile || profile.role !== 'passenger') return;
     let timeout = null;
-    const unsubscribe = firestore().collection('rides').where('passengerId', '==', profile.uid).limit(20)
+    const unsubscribe = firestore().collection('rides').where('passengerId', '==', profile.uid)
       .onSnapshot(snapshot => {
         const rides = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        const current = rides.find(item => item.status === 'searching' || item.status === 'accepted');
+        const current = rides
+          .filter(item => item.status === 'searching' || item.status === 'accepted')
+          .sort((a, b) => (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0))[0] || null;
         if (timeout) { clearTimeout(timeout); timeout = null; }
         if (current) {
           setActiveRide(current);
