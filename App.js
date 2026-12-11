@@ -206,6 +206,27 @@ export default function App() {
 
   useEffect(() => {
     if (!profile || profile.role !== 'passenger') return;
+    const unsubscribe = firestore().collection('settings').doc('pricing').onSnapshot(snapshot => {
+      if (snapshot.exists) {
+        const data = snapshot.data() || {};
+        setPricingSettings({
+          rushEnabled: data.rushEnabled !== false,
+          rushMonths: Array.isArray(data.rushMonths) ? data.rushMonths : [1,2,3,4,5,6,10,11,12],
+          rushDailyPeriods: Array.isArray(data.rushDailyPeriods) ? data.rushDailyPeriods : [
+            {start:'07:00',end:'08:45'},{start:'12:30',end:'15:00'}
+          ],
+          thursdayNightEnabled: data.thursdayNightEnabled !== false,
+          thursdayNightStart: data.thursdayNightStart || '17:00',
+          thursdayNightEnd: data.thursdayNightEnd || '22:00',
+          rushSurcharge: Number.isFinite(Number(data.rushSurcharge)) ? Number(data.rushSurcharge) : 1000
+        });
+      }
+    }, error => console.log('Pricing settings listener:', error));
+    return unsubscribe;
+  }, [profile && profile.uid, profile && profile.role]);
+
+  useEffect(() => {
+    if (!profile || profile.role !== 'passenger') return;
     let timeout = null;
     const unsubscribe = firestore().collection('rides').where('passengerId', '==', profile.uid).limit(20)
       .onSnapshot(snapshot => {
@@ -235,17 +256,6 @@ export default function App() {
       }, error => console.log('Passenger rides listener:', error));
     return () => { if (timeout) clearTimeout(timeout); unsubscribe(); };
   }, [profile && profile.uid, profile && profile.role, lastNoDriverRideId]);
-
-  useEffect(() => {
-    if (!profile || profile.role !== 'passenger') return;
-    const unsubscribe = firestore().collection('rides').where('passengerId', '==', profile.uid).limit(15)
-      .onSnapshot(snapshot => {
-        const rides = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        const current = rides.find(item => item.status === 'searching' || item.status === 'accepted');
-        setActiveRide(current || null);
-      }, error => console.log('Passenger rides listener:', error));
-    return unsubscribe;
-  }, [profile && profile.uid, profile && profile.role]);
 
   useEffect(() => {
     if (!profile || profile.role !== 'driver' || profile.status !== 'active' || !profile.isAvailable || driverActiveRide) {
