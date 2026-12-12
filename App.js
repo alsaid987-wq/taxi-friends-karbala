@@ -110,6 +110,7 @@ export default function App() {
   const [pickupCoordinate, setPickupCoordinate] = useState(null);
   const [destinationCoordinate, setDestinationCoordinate] = useState(null);
   const [routeInfo, setRouteInfo] = useState(null);
+  const [routeStatus, setRouteStatus] = useState('');
   const [locationSearch, setLocationSearch] = useState('');
   const [searchingLocation, setSearchingLocation] = useState(false);
   const [mapCenterCoordinate, setMapCenterCoordinate] = useState(null);
@@ -131,10 +132,12 @@ export default function App() {
     }
   }, [selectionTarget]);
   const handleRouteInfo = useCallback((info) => setRouteInfo(info), []);
+  const handleRouteStatus = useCallback((message) => setRouteStatus(message), []);
   const cancelLocationSelection = useCallback(() => {
     setPickupCoordinate(null);
     setDestinationCoordinate(null);
     setRouteInfo(null);
+    setRouteStatus('');
     setSelectionTarget('pickup');
   }, []);
   const handleCurrentLocation = useCallback((coordinate) => {
@@ -702,7 +705,7 @@ export default function App() {
         driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
         routeStartCoordinate={activeRide && activeRide.status === 'accepted' && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
         routeEndCoordinate={activeRide && activeRide.status === 'accepted' ? activeRide.pickupCoordinate : null}
-        onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
+        onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onRouteStatus={handleRouteStatus} onCurrentLocation={handleCurrentLocation} />
       <View style={styles.mapTopPanel}>
         <View style={styles.mapActionsRow}>
           <TouchableOpacity style={styles.mapActionButton} onPress={() => setShowPassengerMap(false)}>
@@ -729,7 +732,7 @@ export default function App() {
       </View>
       {(activeRide || (selectionTarget === null && pickupCoordinate && destinationCoordinate)) ? <View style={styles.mapBottomPanel}>
         {!activeRide ? <>
-          {routeInfo ? <Text style={styles.fareText}>المسافة: {routeInfo.distanceKm} كم</Text> : <Text style={styles.note}>جارٍ حساب مسافة الطريق...</Text>}
+          {routeInfo ? <Text style={styles.fareText}>المسافة: {routeInfo.distanceKm} كم</Text> : <Text style={styles.note}>{routeStatus || 'جارٍ حساب مسافة الطريق...'}</Text>}
           {fare !== null ? <><Text style={styles.fareText}>الأجرة: {fare.toLocaleString('en-US')} دينار</Text>{rushActive ? <Text style={styles.note}>تشمل زيادة وقت الزحام: {rushSurcharge.toLocaleString('en-US')} دينار</Text> : null}</> : <Text style={styles.note}>جارٍ حساب الأجرة حسب مسافة الطريق...</Text>}
         </> : null}
         {activeRide ? <View>
