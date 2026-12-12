@@ -310,6 +310,18 @@ service cloud.firestore {
         ])
         && request.resource.data.completedAt == request.time
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.activeRideId == null
+      ) || (
+        // A passenger may rate their own completed ride once.
+        signedIn()
+        && myUser().role == 'passenger'
+        && resource.data.passengerId == request.auth.uid
+        && resource.data.status == 'completed'
+        && !resource.data.keys().hasAny(['rating'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'ratedAt'])
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && request.resource.data.ratedAt == request.time
       );
 
       allow delete: if false;
