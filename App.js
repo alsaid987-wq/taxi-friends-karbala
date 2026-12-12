@@ -842,7 +842,7 @@ const styles = StyleSheet.create({
   mapRequestButton: { paddingVertical: 10, marginTop: 7, borderRadius: 8 },
   arrivalNotice: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 16, marginVertical: 7 },
   contactRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
-  passengerContactRow: { transform: [{ translateY: -55 }] },
+  passengerContactRow: { transform: [{ translateY: -75 }] },
   contactButtonWrap: { flex: 1, position: 'relative' },
   unreadBadge: { position: 'absolute', top: -9, right: -7, minWidth: 23, height: 23, paddingHorizontal: 5, borderRadius: 12, backgroundColor: '#e00000', alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: '#fff', zIndex: 5, elevation: 6 },
   unreadBadgeText: { color: '#fff', fontSize: 12, fontWeight: 'bold', textAlign: 'center' },
