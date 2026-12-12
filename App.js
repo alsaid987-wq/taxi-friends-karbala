@@ -695,8 +695,13 @@ export default function App() {
 
   if (profile.role === 'passenger') {
     return <View style={styles.mapScreen}>
-      <OpenStreetMapMap selectionTarget={selectionTarget} pickupCoordinate={pickupCoordinate} destinationCoordinate={destinationCoordinate} mapCenterCoordinate={mapCenterCoordinate}
+      <OpenStreetMapMap selectionTarget={selectionTarget}
+        pickupCoordinate={activeRide && activeRide.pickupCoordinate ? activeRide.pickupCoordinate : pickupCoordinate}
+        destinationCoordinate={activeRide && activeRide.destinationCoordinate ? activeRide.destinationCoordinate : destinationCoordinate}
+        mapCenterCoordinate={mapCenterCoordinate}
         driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
+        routeStartCoordinate={activeRide && activeRide.status === 'accepted' && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
+        routeEndCoordinate={activeRide && activeRide.status === 'accepted' ? activeRide.pickupCoordinate : null}
         onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
       <View style={styles.mapTopPanel}>
         <View style={styles.mapActionsRow}>
