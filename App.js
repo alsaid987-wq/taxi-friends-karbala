@@ -700,8 +700,8 @@ export default function App() {
         destinationCoordinate={activeRide && activeRide.destinationCoordinate ? activeRide.destinationCoordinate : destinationCoordinate}
         mapCenterCoordinate={mapCenterCoordinate}
         driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
-        routeStartCoordinate={activeRide && activeRide.status === 'accepted' && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
-        routeEndCoordinate={activeRide && activeRide.status === 'accepted' ? activeRide.pickupCoordinate : null}
+        routeStartCoordinate={activeRide && activeRide.status === 'accepted' && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : undefined}
+        routeEndCoordinate={activeRide && activeRide.status === 'accepted' ? activeRide.pickupCoordinate : undefined}
         onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
       <View style={styles.mapTopPanel}>
         <View style={styles.mapActionsRow}>
