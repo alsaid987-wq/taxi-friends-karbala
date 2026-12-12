@@ -96,6 +96,8 @@ export default function App() {
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [activeRide, setActiveRide] = useState(null);
+  const [ratingPromptRide, setRatingPromptRide] = useState(null);
+  const [ratingSubmitting, setRatingSubmitting] = useState(false);
   const [lastNoDriverRideId, setLastNoDriverRideId] = useState(null);
   const [availableRides, setAvailableRides] = useState([]);
   const [driverActiveRide, setDriverActiveRide] = useState(null);
@@ -237,6 +239,10 @@ export default function App() {
     const unsubscribe = firestore().collection('rides').where('passengerId', '==', profile.uid)
       .onSnapshot(snapshot => {
         const rides = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+        const completedForRating = rides
+          .filter(item => item.status === 'completed' && !item.rating)
+          .sort((a, b) => (b.completedAt?.toMillis ? b.completedAt.toMillis() : 0) - (a.completedAt?.toMillis ? a.completedAt.toMillis() : 0))[0] || null;
+        setRatingPromptRide(completedForRating);
         const current = rides
           .filter(item => item.status === 'searching' || item.status === 'accepted')
           .sort((a, b) => (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0))[0] || null;
@@ -606,6 +612,23 @@ export default function App() {
     }catch(error){console.log('Reject ride error:',error);Alert.alert('تعذر رفض الطلب',error.message||'حاول مرة أخرى.');}
   }
 
+  async function submitRideRating(score) {
+    if (!ratingPromptRide || ratingSubmitting) return;
+    try {
+      setRatingSubmitting(true);
+      await firestore().collection('rides').doc(ratingPromptRide.id).update({
+        rating: score,
+        ratedAt: firestore.FieldValue.serverTimestamp()
+      });
+      setRatingPromptRide(null);
+      Alert.alert('شكراً لتقييمك', 'تم إرسال تقييمك للسائق.');
+    } catch (error) {
+      Alert.alert('تعذر إرسال التقييم', error.message || 'تحقق من اتصال الإنترنت.');
+    } finally {
+      setRatingSubmitting(false);
+    }
+  }
+
   function confirmFinishRide() {
     if (!driverActiveRide) return;
     Alert.alert('إنهاء المشوار', 'هل تؤكد أن المشوار اكتمل؟', [
@@ -747,6 +770,20 @@ export default function App() {
           </TouchableOpacity>}
       </View> : null}
       {activeRide && activeRide.status === 'accepted' && chatVisible ? <ChatPanel rideId={activeRide.id} profile={profile} onClose={closeChat} /> : null}
+      <Modal visible={!!ratingPromptRide && !activeRide} transparent animationType="fade" onRequestClose={() => {}}>
+        <View style={styles.ratingBackdrop}>
+          <View style={styles.ratingPanel}>
+            <Text style={styles.ratingTitle}>قيّم السائق</Text>
+            <Text style={styles.ratingInfo}>شلون كانت تجربتك ويا السائق {ratingPromptRide ? ratingPromptRide.driverName || '' : ''}؟</Text>
+            <View style={styles.ratingStars}>
+              {[1,2,3,4,5].map(score => <TouchableOpacity key={score} style={styles.ratingStarButton} onPress={() => submitRideRating(score)} disabled={ratingSubmitting}>
+                <Text style={styles.ratingStar}>★</Text><Text style={styles.ratingScore}>{score}</Text>
+              </TouchableOpacity>)}
+            </View>
+            <Text style={styles.note}>اختَر من نجمة إلى خمس نجوم</Text>
+          </View>
+        </View>
+      </Modal>
     </View>;
   }
 
@@ -841,6 +878,14 @@ const styles = StyleSheet.create({
   mapBottomPanel: { position: 'absolute', bottom: 76, left: 12, right: 12, backgroundColor: 'rgba(255,255,255,0.97)', borderRadius: 12, padding: 10, elevation: 24, maxHeight: '45%', zIndex: 30 },
   mapRequestButton: { paddingVertical: 10, marginTop: 7, borderRadius: 8 },
   arrivalNotice: { textAlign: 'center', color: '#168447', fontWeight: 'bold', fontSize: 16, marginVertical: 7 },
+  ratingBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.48)', padding: 20 },
+  ratingPanel: { width: '100%', backgroundColor: '#fff', borderRadius: 16, padding: 20, alignItems: 'center' },
+  ratingTitle: { color: '#168447', fontSize: 22, fontWeight: 'bold', marginBottom: 10 },
+  ratingInfo: { color: '#333', fontSize: 15, textAlign: 'center', marginBottom: 16 },
+  ratingStars: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  ratingStarButton: { alignItems: 'center', padding: 7 },
+  ratingStar: { color: '#e6a400', fontSize: 32 },
+  ratingScore: { color: '#333', fontSize: 13, fontWeight: 'bold' },
   contactRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   passengerContactRow: { transform: [{ translateY: -75 }] },
   contactButtonWrap: { flex: 1, position: 'relative' },
