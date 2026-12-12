@@ -37,7 +37,7 @@ const MAP_HTML = [
   '</script></body></html>'
 ].join('');
 
-export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, destinationCoordinate, driverCoordinate, routeStartCoordinate, routeEndCoordinate, mapCenterCoordinate, onMapSelect, onRouteInfo, onRouteStatus, onCurrentLocation }) {
+export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, destinationCoordinate, driverCoordinate, routeStartCoordinate, routeEndCoordinate, mapCenterCoordinate, onMapSelect, onRouteInfo, onCurrentLocation }) {
   const webViewRef = useRef(null);
   const pendingUserLocation = useRef(null);
   const webReadyRef = useRef(false);
@@ -58,12 +58,10 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
         setRouteCoordinates([]);
         setRouteMessage('');
         if (onRouteInfo) onRouteInfo(null);
-        if (onRouteStatus) onRouteStatus('');
         return;
       }
 
       setRouteMessage('جارٍ حساب المسار عبر الطريق...');
-      if (onRouteStatus) onRouteStatus('جارٍ حساب مسافة الطريق...');
       if (onRouteInfo) onRouteInfo(null);
 
       try {
@@ -71,14 +69,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
         const end = routeEnd.join(',');
         const url = 'https://router.project-osrm.org/route/v1/driving/' + start + ';' + end +
           '?overview=full&geometries=geojson';
-        const controller = new AbortController();
-        const requestTimeout = setTimeout(() => controller.abort(), 12000);
-        let response;
-        try {
-          response = await fetch(url, { headers: { 'User-Agent': 'FriendsTaxiKarbala/1.0' }, signal: controller.signal });
-        } finally {
-          clearTimeout(requestTimeout);
-        }
+        const response = await fetch(url, { headers: { 'User-Agent': 'FriendsTaxiKarbala/1.0' } });
         if (!response.ok) throw new Error('OSRM request failed: ' + response.status);
         const data = await response.json();
         const route = data.routes && data.routes[0];
@@ -87,7 +78,6 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
 
         setRouteCoordinates(route.geometry.coordinates);
         setRouteMessage('');
-        if (onRouteStatus) onRouteStatus('');
         if (onRouteInfo) {
           onRouteInfo({
             distanceKm: (route.distance / 1000).toFixed(2),
@@ -97,8 +87,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
       } catch (error) {
         if (!active) return;
         setRouteCoordinates([]);
-        setRouteMessage('تعذر حساب الطريق حالياً. افحص الإنترنت ثم أعد تحديد نقطة الوصول.');
-        if (onRouteStatus) onRouteStatus('تعذر حساب المسافة. افحص الإنترنت وأعد تحديد نقطة الوصول.');
+        setRouteMessage('تعذر حساب الطريق حالياً. يمكنك المحاولة بعد قليل.');
         if (onRouteInfo) onRouteInfo(null);
         console.log('OSRM route error:', error);
       }
@@ -115,7 +104,7 @@ export default function OpenStreetMapMap({ selectionTarget, pickupCoordinate, de
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [pickupCoordinate, destinationCoordinate, routeStartCoordinate, routeEndCoordinate, onRouteInfo, onRouteStatus]);
+  }, [pickupCoordinate, destinationCoordinate, routeStartCoordinate, routeEndCoordinate, onRouteInfo]);
 
   useEffect(() => {
     let cancelled = false;
