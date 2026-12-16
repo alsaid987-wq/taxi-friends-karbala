@@ -310,7 +310,6 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt'])
         && request.resource.data.startedAt == request.time
       ) || (
-      ) || (
         signedIn()
         && myUser().role == 'driver'
         && myUser().status == 'active'
