@@ -269,9 +269,9 @@ service cloud.firestore {
         signedIn()
         && myUser().role == 'driver'
         && myUser().status == 'active'
-        && resource.data.status == 'accepted'
+        && resource.data.status in ['accepted', 'in_progress']
         && resource.data.driverId == request.auth.uid
-        && request.resource.data.status == 'accepted'
+        && request.resource.data.status == resource.data.status
         && request.resource.data.driverId == request.auth.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'driverLocation', 'driverLocationUpdatedAt', 'driverArrived', 'driverArrivedAt'
@@ -302,7 +302,7 @@ service cloud.firestore {
         signedIn()
         && myUser().role == 'driver'
         && myUser().status == 'active'
-        && resource.data.status == 'accepted'
+        && resource.data.status == 'in_progress'
         && resource.data.driverId == request.auth.uid
         && request.resource.data.status == 'completed'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
@@ -328,13 +328,13 @@ service cloud.firestore {
 
       match /messages/{messageId} {
         allow read: if signedIn()
-          && get(/databases/$(database)/documents/rides/$(rideId)).data.status == 'accepted'
+          && get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['accepted', 'in_progress']
           && (
             get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid
             || get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid
           );
         allow create: if signedIn()
-          && get(/databases/$(database)/documents/rides/$(rideId)).data.status == 'accepted'
+          && get(/databases/$(database)/documents/rides/$(rideId)).data.status in ['accepted', 'in_progress']
           && (
             get(/databases/$(database)/documents/rides/$(rideId)).data.passengerId == request.auth.uid
             || get(/databases/$(database)/documents/rides/$(rideId)).data.driverId == request.auth.uid
