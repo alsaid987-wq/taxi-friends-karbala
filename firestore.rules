@@ -299,6 +299,18 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt'])
         && request.resource.data.cancelledAt == request.time
       ) || (
+        // The assigned driver may start only after arriving at pickup.
+        signedIn()
+        && myUser().role == 'driver'
+        && myUser().status == 'active'
+        && resource.data.status == 'accepted'
+        && resource.data.driverId == request.auth.uid
+        && resource.data.driverArrived == true
+        && request.resource.data.status == 'in_progress'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt'])
+        && request.resource.data.startedAt == request.time
+      ) || (
+      ) || (
         signedIn()
         && myUser().role == 'driver'
         && myUser().status == 'active'
