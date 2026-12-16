@@ -342,17 +342,43 @@ export default function App() {
         if(rerun&&alive){rerun=false;setTimeout(()=>processRides(),0);}
       }
     };
-    const unsubscribe=firestore().collection('rides').where('status','==','searching').limit(30)
-      .onSnapshot(snapshot=>{
-        latestRides=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).sort((a,b)=>
-          (a.createdAt?.toMillis?a.createdAt.toMillis():0)-(b.createdAt?.toMillis?b.createdAt.toMillis():0));
-        setAvailableRides(latestRides);
-        const own=latestRides.find(ride=>ride.offerDriverId===profile.uid&&ride.offerExpiresAt?.toMillis&&ride.offerExpiresAt.toMillis()>Date.now());
-        localOfferId=own?own.id:null;
-        if(own){setAlertingRideId(own.id);scheduleAt(own.id,own.offerExpiresAt.toMillis());}else setAlertingRideId(null);
-        processRides();
-      },error=>{console.log('Driver rides listener:',error);Alert.alert('خطأ في تحميل الطلبات',(error.code?error.code+'\\n':'')+(error.message||'تحقق من اتصال الإنترنت وقواعد Firestore.'));});
-    return ()=>{alive=false;unsubscribe();timers.forEach(timer=>clearTimeout(timer));timers.clear();};
+    let rideListener=null, retryTimer=null, retryAttempt=0, listenerErrorShown=false;
+    const startRideListener=()=>{
+      if(!alive)return;
+      if(rideListener){rideListener();rideListener=null;}
+      rideListener=firestore().collection('rides').where('status','==','searching').limit(30)
+        .onSnapshot(snapshot=>{
+          retryAttempt=0;
+          listenerErrorShown=false;
+          latestRides=snapshot.docs.map(doc=>({id:doc.id,...doc.data()})).sort((a,b)=>
+            (a.createdAt?.toMillis?a.createdAt.toMillis():0)-(b.createdAt?.toMillis?b.createdAt.toMillis():0));
+          setAvailableRides(latestRides);
+          const own=latestRides.find(ride=>ride.offerDriverId===profile.uid&&ride.offerExpiresAt?.toMillis&&ride.offerExpiresAt.toMillis()>Date.now());
+          localOfferId=own?own.id:null;
+          if(own){setAlertingRideId(own.id);scheduleAt(own.id,own.offerExpiresAt.toMillis());}else setAlertingRideId(null);
+          processRides();
+        },error=>{
+          console.log('Driver rides listener error:',{code:error.code,message:error.message});
+          if(rideListener){rideListener();rideListener=null;}
+          if(!alive)return;
+          if(!listenerErrorShown){
+            Alert.alert('انقطع تحميل الطلبات',
+              (error.code?error.code+'\\n':'')+(error.message||'سيحاول التطبيق الاتصال مجدداً تلقائياً.'));
+            listenerErrorShown=true;
+          }
+          const delay=Math.min(30000,2000*Math.pow(2,retryAttempt));
+          retryAttempt=Math.min(retryAttempt+1,4);
+          if(retryTimer)clearTimeout(retryTimer);
+          retryTimer=setTimeout(()=>{retryTimer=null;startRideListener();},delay);
+        });
+    };
+    startRideListener();
+    return ()=>{
+      alive=false;
+      if(rideListener)rideListener();
+      if(retryTimer)clearTimeout(retryTimer);
+      timers.forEach(timer=>clearTimeout(timer));timers.clear();
+    };
   },[profile&&profile.uid,profile&&profile.role,profile&&profile.status,profile&&profile.isAvailable,driverActiveRide&&driverActiveRide.id]);
 
   useEffect(() => {
