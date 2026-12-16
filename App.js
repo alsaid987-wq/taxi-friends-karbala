@@ -177,7 +177,7 @@ export default function App() {
   const fare = baseFare === null ? null : baseFare + rushSurcharge;
   const driverRequestRide = availableRides.find(ride => ride.offerDriverId === (profile && profile.uid) && ride.offerExpiresAt && ride.offerExpiresAt.toMillis && ride.offerExpiresAt.toMillis() > Date.now() && !(Array.isArray(ride.rejectedDriverIds) && ride.rejectedDriverIds.includes(profile.uid))) || null;
   const chatRideId = profile && profile.role === 'passenger'
-    ? (activeRide && activeRide.status === 'accepted' ? activeRide.id : null)
+    ? (activeRide && ['accepted', 'in_progress'].includes(activeRide.status) ? activeRide.id : null)
     : (driverActiveRide && driverActiveRide.id ? driverActiveRide.id : null);
 
   useEffect(() => {
@@ -244,7 +244,7 @@ export default function App() {
           .sort((a, b) => (b.completedAt?.toMillis ? b.completedAt.toMillis() : 0) - (a.completedAt?.toMillis ? a.completedAt.toMillis() : 0))[0] || null;
         setRatingPromptRide(completedForRating);
         const current = rides
-          .filter(item => item.status === 'searching' || item.status === 'accepted')
+          .filter(item => item.status === 'searching' || item.status === 'accepted' || item.status === 'in_progress')
           .sort((a, b) => (b.createdAt?.toMillis ? b.createdAt.toMillis() : 0) - (a.createdAt?.toMillis ? a.createdAt.toMillis() : 0))[0] || null;
         if (timeout) { clearTimeout(timeout); timeout = null; }
         if (current) {
@@ -362,7 +362,7 @@ export default function App() {
     }
     const unsubscribe = firestore().collection('rides')
       .where('driverId', '==', profile.uid)
-      .where('status', '==', 'accepted')
+      .where('status', 'in', ['accepted', 'in_progress'])
       .limit(1)
       .onSnapshot(snapshot => {
         const ride = snapshot.docs[0] ? { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } : null;
@@ -629,6 +629,30 @@ export default function App() {
     }
   }
 
+  async function startRide() {
+    if (!driverActiveRide || driverActiveRide.status !== 'accepted' || !driverActiveRide.driverArrived || loading) return;
+    try {
+      setLoading(true);
+      const rideRef = firestore().collection('rides').doc(driverActiveRide.id);
+      await firestore().runTransaction(async transaction => {
+        const snapshot = await transaction.get(rideRef);
+        const ride = snapshot.exists ? snapshot.data() : null;
+        if (!ride || ride.status !== 'accepted' || ride.driverId !== profile.uid || ride.driverArrived !== true) {
+          throw new Error('يجب الوصول إلى الراكب أولاً قبل بدء الرحلة.');
+        }
+        transaction.update(rideRef, {
+          status: 'in_progress',
+          startedAt: firestore.FieldValue.serverTimestamp()
+        });
+      });
+      Alert.alert('بدأت الرحلة', 'تم إشعار الراكب ببدء الرحلة.');
+    } catch (error) {
+      Alert.alert('تعذر بدء الرحلة', error.message || 'تحقق من اتصال الإنترنت.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   function confirmFinishRide() {
     if (!driverActiveRide) return;
     Alert.alert('إنهاء المشوار', 'هل تؤكد أن المشوار اكتمل؟', [
@@ -641,7 +665,7 @@ export default function App() {
           await firestore().runTransaction(async transaction => {
             const rideSnapshot = await transaction.get(rideRef);
             const userSnapshot = await transaction.get(userRef);
-            if (!rideSnapshot.exists || rideSnapshot.data().status !== 'accepted' ||
+            if (!rideSnapshot.exists || rideSnapshot.data().status !== 'in_progress' ||
                 rideSnapshot.data().driverId !== profile.uid) {
               throw new Error('هذا المشوار لم يعد مرتبطاً بحسابك.');
             }
@@ -724,7 +748,7 @@ export default function App() {
         mapCenterCoordinate={mapCenterCoordinate}
         driverCoordinate={activeRide && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : null}
         routeStartCoordinate={activeRide && activeRide.status === 'accepted' && activeRide.driverLocation ? [activeRide.driverLocation.longitude, activeRide.driverLocation.latitude] : undefined}
-        routeEndCoordinate={activeRide && activeRide.status === 'accepted' ? activeRide.pickupCoordinate : undefined}
+        routeEndCoordinate={activeRide && activeRide.status === 'accepted' ? activeRide.pickupCoordinate : activeRide && activeRide.status === 'in_progress' ? activeRide.destinationCoordinate : undefined}
         onMapSelect={handleMapSelect} onRouteInfo={handleRouteInfo} onCurrentLocation={handleCurrentLocation} />
       <View style={styles.mapTopPanel}>
         <View style={styles.mapActionsRow}>
@@ -756,9 +780,9 @@ export default function App() {
           {fare !== null ? <><Text style={styles.fareText}>الأجرة: {fare.toLocaleString('en-US')} دينار</Text>{rushActive ? <Text style={styles.note}>تشمل زيادة وقت الزحام: {rushSurcharge.toLocaleString('en-US')} دينار</Text> : null}</> : <Text style={styles.note}>جارٍ حساب الأجرة حسب مسافة الطريق...</Text>}
         </> : null}
         {activeRide ? <View>
-          <Text style={styles.fareText}>{activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
-          {activeRide.status === 'accepted' && <>
-            {activeRide.driverArrived ? <Text style={styles.arrivalNotice}>وصل السائق إلى نقطة الانطلاق</Text> : <Text style={styles.note}>السائق في الطريق إليك...</Text>}
+          <Text style={styles.fareText}>{activeRide.status === 'in_progress' ? 'الرحلة بدأت' : activeRide.status === 'accepted' ? 'تم قبول طلبك' : 'طلبك قيد البحث عن سائق'}</Text>
+          {['accepted', 'in_progress'].includes(activeRide.status) && <>
+            {activeRide.status === 'in_progress' ? <Text style={styles.arrivalNotice}>بدأت الرحلة، نتمنى لك مشواراً آمناً</Text> : activeRide.driverArrived ? <Text style={styles.arrivalNotice}>وصل السائق إلى نقطة الانطلاق</Text> : <Text style={styles.note}>السائق في الطريق إليك...</Text>}
             {activeRide.driverPhotoData ? <Image source={{ uri: activeRide.driverPhotoData }} style={styles.driverPhoto} /> : null}
             <Text style={styles.info}>السائق: {activeRide.driverName}</Text><Text style={styles.info}>الهاتف: {activeRide.driverPhone}</Text>
             <Text style={styles.info}>السيارة: {activeRide.driverCar} - {activeRide.driverCarModel}</Text><Text style={styles.info}>اللون: {activeRide.driverCarColor}</Text><Text style={styles.info}>اللوحة: {activeRide.driverPlate}</Text>
@@ -769,7 +793,7 @@ export default function App() {
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>اطلب التكسي</Text>}
           </TouchableOpacity>}
       </View> : null}
-      {activeRide && activeRide.status === 'accepted' && chatVisible ? <ChatPanel rideId={activeRide.id} profile={profile} onClose={closeChat} /> : null}
+      {activeRide && ['accepted', 'in_progress'].includes(activeRide.status) && chatVisible ? <ChatPanel rideId={activeRide.id} profile={profile} onClose={closeChat} /> : null}
       <Modal visible={!!ratingPromptRide && !activeRide} transparent animationType="fade" onRequestClose={() => {}}>
         <View style={styles.ratingBackdrop}>
           <View style={styles.ratingPanel}>
@@ -795,7 +819,7 @@ export default function App() {
         destinationCoordinate={mapRide && mapRide.destinationCoordinate ? mapRide.destinationCoordinate : null}
         driverCoordinate={driverCurrentCoordinate}
         routeStartCoordinate={driverActiveRide ? driverCurrentCoordinate : null}
-        routeEndCoordinate={driverActiveRide && driverActiveRide.pickupCoordinate ? driverActiveRide.pickupCoordinate : null} />
+        routeEndCoordinate={driverActiveRide ? (driverActiveRide.status === 'in_progress' ? driverActiveRide.destinationCoordinate : driverActiveRide.pickupCoordinate) : null} />
       <View style={styles.driverMapTop}>
         <Text style={styles.driverMapTitle}>تكسي الأصدقاء - السائق</Text>
         <Text style={styles.driverMapSubtitle}>أهلاً {profile.name}</Text>
@@ -811,7 +835,9 @@ export default function App() {
           <Text style={styles.driverRequestInfo}>إلى: {driverActiveRide.to}</Text>
           <Text style={styles.driverRequestInfo}>الأجرة: {driverActiveRide.fare} دينار</Text>
           <View style={styles.contactRow}><View style={styles.contactButtonWrap}><TouchableOpacity style={styles.contactButton} onPress={openChat}><Text style={styles.smallButtonText}>مراسلة الراكب</Text></TouchableOpacity>{unreadChatCount > 0 ? <View style={styles.unreadBadge}><Text style={styles.unreadBadgeText}>{unreadChatCount}</Text></View> : null}</View><TouchableOpacity style={styles.contactButton} onPress={() => openPhoneCall(driverActiveRide.passengerPhone)}><Text style={styles.smallButtonText}>اتصال بالراكب</Text></TouchableOpacity></View>
-          <TouchableOpacity style={styles.driverFinishButton} onPress={confirmFinishRide} disabled={loading}><Text style={styles.smallButtonText}>إنهاء المشوار</Text></TouchableOpacity>
+          {driverActiveRide.status === 'accepted' && driverActiveRide.driverArrived ? <TouchableOpacity style={styles.driverFinishButton} onPress={startRide} disabled={loading}><Text style={styles.smallButtonText}>بدء الرحلة</Text></TouchableOpacity> : null}
+          {driverActiveRide.status === 'accepted' && !driverActiveRide.driverArrived ? <Text style={styles.driverMapHint}>سيظهر زر بدء الرحلة عند وصولك إلى الراكب.</Text> : null}
+          {driverActiveRide.status === 'in_progress' ? <TouchableOpacity style={styles.driverFinishButton} onPress={confirmFinishRide} disabled={loading}><Text style={styles.smallButtonText}>إنهاء الرحلة</Text></TouchableOpacity> : null}
           {!!driverLocationStatus && <Text style={styles.driverMapHint}>{driverLocationStatus}</Text>}
         </> : driverRequestRide ? <>
           <Text style={styles.driverRequestTitle}>طلب جديد من راكب</Text>
