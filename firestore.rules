@@ -180,7 +180,21 @@ service cloud.firestore {
         && request.resource.data.offerCount == 0
         && request.resource.data.createdAt == request.time;
 
-      allow read: if signedIn()
+      // Keep single-document reads separate from collection queries.
+      allow get: if signedIn()
+        && (
+          resource.data.passengerId == request.auth.uid
+          || isApprovedAvailableDriver()
+          || (
+            resource.data.driverId == request.auth.uid
+            && myUser().role == 'driver'
+            && myUser().status == 'active'
+          )
+        );
+
+      // Explicit list permission for passenger ride history and available drivers.
+      // Firestore rules are not filters: every returned document must satisfy this rule.
+      allow list: if signedIn()
         && (
           resource.data.passengerId == request.auth.uid
           || isApprovedAvailableDriver()
